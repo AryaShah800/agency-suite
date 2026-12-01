@@ -30,7 +30,7 @@ app:
   gemini:
     # AI drafting falls back to the built-in template when this is blank.
     api-key: ${GEMINI_API_KEY:}
-    api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent}
+    api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent}
   razorpay:
     # Checkout is disabled unless both values are configured.
     key-id: ${RAZORPAY_KEY_ID:}
