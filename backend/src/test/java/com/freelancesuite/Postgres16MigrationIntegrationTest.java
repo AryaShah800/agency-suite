@@ -32,13 +32,14 @@ class Postgres16MigrationIntegrationTest {
                 () -> "This CI migration test must run against PostgreSQL 16; connected to " + serverVersion);
         flyway.validate();
         assertTrue(flyway.info().current() != null
-                        && "3".equals(flyway.info().current().getVersion().getVersion()),
-                "Flyway V3 must be applied to the clean PostgreSQL 16 database.");
+                        && "4".equals(flyway.info().current().getVersion().getVersion()),
+                "Flyway V4 must be applied to the clean PostgreSQL 16 database.");
         assertTableExists("agencies");
         assertTableExists("app_users");
         assertTableExists("proposals");
         assertTableExists("invoices");
-        assertTableExists("contracts");
+        assertTableAbsent("contracts");
+        assertTableAbsent("signature_events");
         assertColumnExists("proposals", "client_email");
         String invitationRoleConstraint = jdbcTemplate.queryForObject(
                 "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
@@ -47,6 +48,15 @@ class Postgres16MigrationIntegrationTest {
                 String.class);
         assertTrue(invitationRoleConstraint != null && invitationRoleConstraint.contains("'CLIENT'"),
                 "Client invitations must be allowed by the role constraint.");
+    }
+
+    private void assertTableAbsent(String tableName) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                        + "WHERE table_schema = current_schema() AND table_name = ?",
+                Integer.class,
+                tableName);
+        assertTrue(count != null && count == 0, "V4 should have dropped table " + tableName);
     }
 
     private void assertTableExists(String tableName) {
