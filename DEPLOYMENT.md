@@ -4,7 +4,7 @@ The original production target was **PostgreSQL 16 on Neon**, while the current
 Neon staging database reports PostgreSQL 18.6. Confirm the production major
 version and align staging, production, and backup client tools before release.
 The production Spring profile enables Flyway and validates Hibernate mappings.
-The first startup applies the full Flyway migration chain, currently V1 and V2;
+The first startup applies the full Flyway migration chain (V1-V4 today);
 do not manually create the schema or run Hibernate `ddl-auto=update`.
 CI also applies the full migration chain and validates the Hibernate mappings
 against an isolated PostgreSQL 16 service. The configured Neon staging database
@@ -137,7 +137,7 @@ Set `PGUSER` and `PGPASSWORD` to the restore target's role credentials. The
 script refuses a target whose database name does not look isolated or which
 already contains public tables. It strips any password from the URI before
 calling `psql` or `pg_restore`, restores without dropping objects, and checks
-that core application tables, the V2 proposal contact column, and current Flyway
+that core application tables, the proposal contact column, and the newest shipped Flyway
 history exist. A successful
 script run verifies schema restoration; for a complete operational drill, also
 start a staging app pointed at the restored branch and verify login, project,
@@ -297,11 +297,9 @@ changing the database connection without deleting the previous database.
   mail delivery, and confirm support messages reach a monitored inbox. Current
   local load tests do not prove production latency or capacity.
 
-- The contract/version/signer tables are currently persistence models without a
-  contract API, lifecycle service, or management UI. Their hash and lock columns
-  do not enforce immutability or prove signer identity. Use the proposal
-  acceptance record only until contract scope and any signing provider are
-  selected and implemented.
+- V4 drops the unused contract/version/signer tables from V1. They never had an
+  API, service or UI. The proposal acceptance record (signature name, hash and
+  generated PDF) is the only signing record until a signing provider is chosen.
 - Neon staging has applied and validated Flyway V1 -> V2. On 2026-10-09 the
   packaged `prod` app started against staging, confirmed there were no pending
   migrations, and passed Hibernate schema validation. That smoke check used

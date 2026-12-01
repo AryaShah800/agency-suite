@@ -2,6 +2,7 @@ package com.freelancesuite.service;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import com.freelancesuite.client.RazorpayClient;
 import com.freelancesuite.dto.PaymentDto;
 import com.freelancesuite.dto.PaymentVerificationRequest;
 import com.freelancesuite.entity.Invoice;
@@ -16,14 +17,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -35,7 +31,7 @@ public class PaymentService {
     private final InvoiceRepository invoiceRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentRecordingService paymentRecordingService;
-    private final WebClient.Builder webClientBuilder;
+    private final RazorpayClient razorpay;
     private final ObjectMapper objectMapper;
     private final String razorpayKeyId;
     private final String razorpayKeySecret;
@@ -44,14 +40,14 @@ public class PaymentService {
     @Autowired
     public PaymentService(InvoiceRepository invoiceRepository, PaymentRepository paymentRepository,
                           PaymentRecordingService paymentRecordingService,
-                          WebClient.Builder webClientBuilder, ObjectMapper objectMapper,
+                          RazorpayClient razorpay, ObjectMapper objectMapper,
                           @Value("${app.razorpay.key-id:}") String razorpayKeyId,
                           @Value("${app.razorpay.key-secret:}") String razorpayKeySecret,
                           @Value("${app.razorpay.webhook-secret:}") String razorpayWebhookSecret) {
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
         this.paymentRecordingService = paymentRecordingService;
-        this.webClientBuilder = webClientBuilder;
+        this.razorpay = razorpay;
         this.objectMapper = objectMapper;
         this.razorpayKeyId = razorpayKeyId;
         this.razorpayKeySecret = razorpayKeySecret;
@@ -65,29 +61,18 @@ public class PaymentService {
         BigDecimal total = invoice.getTotalAmount();
         long amountInPaise = total.multiply(BigDecimal.valueOf(100)).longValueExact();
 
-        Map response = webClient().post()
-                .uri("/orders")
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .headers(headers -> headers.setBasicAuth(razorpayKeyId, razorpayKeySecret, StandardCharsets.UTF_8))
-                .bodyValue(Map.of(
-                        "amount", amountInPaise,
-                        "currency", "INR",
-                        "receipt", "invoice_" + invoice.getId(),
-                        // Carried through to the webhook payload so the webhook handler can
-                        // reconcile a payment.captured event back to an invoice without
-                        // trusting anything the client sends.
-                        "notes", Map.of("invoiceId", String.valueOf(invoice.getId()))
-                ))
-                .retrieve()
-                .bodyToMono(Map.class)
-                .block(Duration.ofSeconds(15));
+        // The invoiceId note is carried through to the webhook payload so the webhook
+        // handler can reconcile a payment.captured event back to an invoice without
+        // trusting anything the client sends.
+        RazorpayClient.Order order = razorpay.createOrder(amountInPaise, "INR", "invoice_" + invoice.getId(),
+                Map.of("invoiceId", String.valueOf(invoice.getId())));
 
-        if (response == null || !response.containsKey("id")) {
+        if (order == null || order.id() == null) {
             throw new IllegalStateException("Could not create Razorpay order");
         }
 
         return Map.of(
-                "orderId", response.get("id"),
+                "orderId", order.id(),
                 "amount", amountInPaise,
                 "currency", "INR",
                 "keyId", razorpayKeyId,
@@ -113,36 +98,24 @@ public class PaymentService {
 
         // Fix: Invoice Swapping Exploit. Fetch the order directly from Razorpay to securely
         // verify that this order was actually created for the requested invoice.
-        Map orderInfo = webClient().get()
-                .uri("/orders/" + request.getRazorpayOrderId())
-                .headers(headers -> headers.setBasicAuth(razorpayKeyId, razorpayKeySecret, StandardCharsets.UTF_8))
-                .retrieve()
-                .bodyToMono(Map.class)
-                .block(Duration.ofSeconds(15));
-
-        if (orderInfo == null) {
+        RazorpayClient.Order order = razorpay.fetchOrder(request.getRazorpayOrderId());
+        if (order == null) {
             throw new IllegalArgumentException("Could not verify Razorpay order details");
         }
 
-        Map notes = (Map) orderInfo.get("notes");
+        Map<String, String> notes = order.notes();
         if (notes == null || !String.valueOf(invoice.getId()).equals(notes.get("invoiceId"))) {
             throw new IllegalArgumentException("Invoice mismatch! This payment does not belong to the requested invoice.");
         }
 
-        requireMatchingAmountAndCurrency(invoice, orderInfo.get("amount"), orderInfo.get("currency"));
+        requireMatchingAmountAndCurrency(invoice, order.amount(), order.currency());
 
-        Map paymentInfo = webClient().get()
-                .uri("/payments/" + request.getRazorpayPaymentId())
-                .headers(headers -> headers.setBasicAuth(razorpayKeyId, razorpayKeySecret, StandardCharsets.UTF_8))
-                .retrieve()
-                .bodyToMono(Map.class)
-                .block(Duration.ofSeconds(15));
-        if (paymentInfo == null || !request.getRazorpayOrderId().equals(paymentInfo.get("order_id"))
-                || !"captured".equals(paymentInfo.get("status"))) {
+        RazorpayClient.Payment captured = razorpay.fetchPayment(request.getRazorpayPaymentId());
+        if (captured == null || !request.getRazorpayOrderId().equals(captured.orderId())
+                || !"captured".equals(captured.status())) {
             throw new IllegalArgumentException("Could not verify captured Razorpay payment");
         }
-        BigDecimal capturedAmount = requireMatchingAmountAndCurrency(
-                invoice, paymentInfo.get("amount"), paymentInfo.get("currency"));
+        BigDecimal capturedAmount = requireMatchingAmountAndCurrency(invoice, captured.amount(), captured.currency());
 
         Payment payment = recordPaymentIfAbsent(invoice, request.getRazorpayPaymentId(), request.getRazorpayOrderId(), capturedAmount);
         return new PaymentDto(payment.getId(), invoice.getId(), payment.getAmount(),
@@ -294,9 +267,5 @@ public class PaymentService {
                     org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
                     "Online payments require Razorpay API keys and a webhook signing secret");
         }
-    }
-
-    private WebClient webClient() {
-        return webClientBuilder.baseUrl("https://api.razorpay.com/v1").build();
     }
 }

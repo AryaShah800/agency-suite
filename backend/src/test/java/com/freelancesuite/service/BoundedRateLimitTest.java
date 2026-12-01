@@ -6,7 +6,8 @@ import com.freelancesuite.repository.ProjectRepository;
 import com.freelancesuite.repository.TimeEntryRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.reactive.function.client.WebClient;
+import com.freelancesuite.client.GeminiClient;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -26,7 +27,7 @@ class BoundedRateLimitTest {
 
     @Test
     void aiGenerationLimitAllowsTenRequestsThenReturnsTooManyRequests() {
-        AIService service = new AIService(mock(WebClient.Builder.class), new ObjectMapper());
+        AIService service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
 
         long t = 1_000_000L;
         // Requests 11 s apart clear the cooldown; the 10-per-10-minutes window still applies.
@@ -41,7 +42,7 @@ class BoundedRateLimitTest {
 
     @Test
     void aiGenerationHasACooldownBetweenDrafts() {
-        AIService service = new AIService(mock(WebClient.Builder.class), new ObjectMapper());
+        AIService service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         service.enforceRateLimit(103L, 1_000L);
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, assertThrows(ResponseStatusException.class,
                 () -> service.enforceRateLimit(103L, 5_000L)).getStatusCode());
@@ -50,7 +51,7 @@ class BoundedRateLimitTest {
 
     @Test
     void aiGenerationStopsAtTheDailyCap() {
-        AIService service = new AIService(mock(WebClient.Builder.class), new ObjectMapper());
+        AIService service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         long t = 0L;
         // 50 drafts spread across 10-minute windows (5 per window, 2 minutes apart).
         for (int i = 0; i < 50; i++) service.enforceRateLimit(104L, t + i * 120_000L);

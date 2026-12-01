@@ -120,12 +120,20 @@ try {
         throw 'Restore completed, but no successful Flyway migration record was found.'
     }
 
+    # The expected version is the highest V<n>__*.sql shipped with this checkout,
+    # so the check moves forward with every new migration instead of pinning one.
+    $migrationDir = Join-Path $PSScriptRoot '..\src\main\resources\db\migration'
+    $expectedMigration = (Get-ChildItem -LiteralPath $migrationDir -Filter 'V*__*.sql' |
+        ForEach-Object { [int]($_.Name -replace '^V(\d+)__.*$', '$1') } |
+        Measure-Object -Maximum).Maximum
+    if (-not $expectedMigration) { throw "No Flyway migrations found in $migrationDir." }
+
     $latestMigration = & $psql.Source $safeTargetUrl -X -A -t -v ON_ERROR_STOP=1 -c 'SELECT version FROM public.flyway_schema_history WHERE success = true AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1;'
-    if ($LASTEXITCODE -ne 0 -or $latestMigration.Trim() -ne '2') {
-        throw 'Restore completed, but the database is not at the required Flyway V2 schema version.'
+    if ($LASTEXITCODE -ne 0 -or $latestMigration.Trim() -ne "$expectedMigration") {
+        throw "Restore completed, but the database is at Flyway V$($latestMigration.Trim()), not the expected V$expectedMigration." 
     }
 
-    Write-Output "Restore verification passed for '$databaseName': required tables, V2 columns, and current Flyway history are present."
+    Write-Output "Restore verification passed for '$databaseName': required tables, columns, and Flyway V$expectedMigration history are present."
 } finally {
     foreach ($name in $connectionVariables) {
         [Environment]::SetEnvironmentVariable($name, $previousConnectionEnvironment[$name], 'Process')
