@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.client.GeminiClient;
 import com.freelancesuite.dto.AiContractRequest;
 import com.freelancesuite.dto.AiProposalResponse;
 import com.freelancesuite.dto.ProposalSection;
@@ -11,27 +12,19 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.LocalDateTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class AIService {
 
     private static final Logger log = LoggerFactory.getLogger(AIService.class);
 
-    private final WebClient.Builder webClientBuilder;
+    private final GeminiClient gemini;
     private final ObjectMapper objectMapper;
-
-    @Value("${app.gemini.api-key:}")
-    private String apiKey;
-
-    @Value("${app.gemini.api-url:https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent}")
-    private String apiUrl;
 
     @Value("${app.ai.max-output-tokens:4096}")
     private int configuredMaxOutputTokens = 4096;
@@ -52,15 +45,15 @@ public class AIService {
     private int dailyGenerationLimit = 50;
 
     @Autowired
-    public AIService(WebClient.Builder webClientBuilder, ObjectMapper objectMapper) {
-        this.webClientBuilder = webClientBuilder;
+    public AIService(GeminiClient gemini, ObjectMapper objectMapper) {
+        this.gemini = gemini;
         this.objectMapper = objectMapper;
     }
 
     public AiProposalResponse generateProposalContract(AiContractRequest request, Long agencyId) {
         enforceRateLimit(agencyId);
 
-        if (apiKey != null && !apiKey.isBlank() && !"demo_key".equals(apiKey)) {
+        if (gemini.isConfigured()) {
             String systemPrompt = loadPrompt("contract_v2.txt");
 
             String userPrompt = String.format(
@@ -72,49 +65,17 @@ public class AIService {
                 provided(request.getTimeline()), provided(request.getBudgetGuidance()), provided(request.getPaymentTerms()), provided(request.getGstStatus()), provided(request.getJurisdiction())
             );
 
-            Map<String, Object> requestBody = Map.of(
-                "systemInstruction", Map.of("parts", java.util.List.of(Map.of("text", systemPrompt))),
-                "contents", java.util.List.of(Map.of("parts", java.util.List.of(Map.of("text", userPrompt)))),
-                "generationConfig", Map.of(
-                    "temperature", 0.2,
-                    "responseMimeType", "application/json",
-                    "maxOutputTokens", Math.max(128, Math.min(4096, configuredMaxOutputTokens))
-                )
-            );
-
             try {
-                Map response = webClientBuilder.build()
-                    .post()
-                    .uri(apiUrl)
-                    .header("x-goog-api-key", apiKey)
-                    .bodyValue(requestBody)
-                    .retrieve()
-                    .bodyToMono(Map.class)
-                    .block(Duration.ofSeconds(25));
-
-                if (response != null && response.containsKey("candidates")) {
-                    java.util.List candidates = (java.util.List) response.get("candidates");
-                    if (!candidates.isEmpty()) {
-                        Map firstCandidate = (Map) candidates.get(0);
-                        Map content = (Map) firstCandidate.get("content");
-                        if (content != null && content.containsKey("parts")) {
-                            java.util.List parts = (java.util.List) content.get("parts");
-                            if (!parts.isEmpty()) {
-                                Map firstPart = (Map) parts.get(0);
-                                String rawText = (String) firstPart.get("text");
-                                String cleanedJson = extractJson(rawText);
-                                AiProposalResponse proposal = objectMapper.readValue(cleanedJson, AiProposalResponse.class);
-
-                                validateProposalOutput(proposal, request);
-
-                                if (proposal.getSections() != null && !proposal.getSections().isEmpty()) {
-                                    proposal.setGeneratedAt(LocalDateTime.now());
-                                    proposal.setPromptVersion("contract_v2");
-                                    log.info("Successfully generated and parsed AI proposal from Gemini.");
-                                    return proposal;
-                                }
-                            }
-                        }
+                int maxTokens = Math.max(128, Math.min(4096, configuredMaxOutputTokens));
+                String rawText = gemini.generateJson(systemPrompt, userPrompt, maxTokens).orElse(null);
+                if (rawText != null) {
+                    AiProposalResponse proposal = objectMapper.readValue(extractJson(rawText), AiProposalResponse.class);
+                    validateProposalOutput(proposal, request);
+                    if (proposal.getSections() != null && !proposal.getSections().isEmpty()) {
+                        proposal.setGeneratedAt(LocalDateTime.now());
+                        proposal.setPromptVersion("contract_v2");
+                        log.info("Successfully generated and parsed AI proposal from Gemini.");
+                        return proposal;
                     }
                 }
             } catch (Exception ex) {

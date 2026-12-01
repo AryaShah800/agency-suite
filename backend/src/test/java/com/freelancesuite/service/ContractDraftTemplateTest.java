@@ -4,7 +4,8 @@ import com.freelancesuite.dto.AiContractRequest;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.reactive.function.client.WebClient;
+import com.freelancesuite.client.GeminiClient;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -21,7 +22,7 @@ class ContractDraftTemplateTest {
         request.setTimeline("2027-01-10 to 2027-02-10");
         request.setGstStatus(n % 2 == 0 ? "GST excluded; confirm applicability" : "GST included; rate to be confirmed");
         request.setJurisdiction(n % 2 == 0 ? "Ahmedabad, Gujarat" : "Mumbai, Maharashtra");
-        var service = new AIService(WebClient.builder(), new ObjectMapper());
+        var service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         var result = service.generateProposalContract(request, (long) n);
         assertEquals("template_v2", result.getPromptVersion());
         assertTrue(result.getTitle().contains(request.getClientName()));
@@ -37,7 +38,7 @@ class ContractDraftTemplateTest {
         var request = new AiContractRequest();
         request.setClientName("Synthetic Client");
         request.setProjectScope("<script>alert('x')</script> valid scope text");
-        var result = new AIService(WebClient.builder(), new ObjectMapper()).generateProposalContract(request, 99L);
+        var result = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper()).generateProposalContract(request, 99L);
         String text = result.getSections().stream().map(x -> x.getContent()).reduce("", String::concat);
         assertFalse(text.contains("<script>"));
         assertTrue(text.contains("Not specified; confirmation required"));
@@ -50,7 +51,7 @@ class ContractDraftTemplateTest {
         request.setClientName("Synthetic Client");
         request.setProjectScope("Deliver a specified implementation and its technical documentation.");
         request.setBudgetGuidance("INR 25000");
-        var service = new AIService(WebClient.builder(), new ObjectMapper());
+        var service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         var draft = service.generateProposalContract(request, 100L);
         service.validateProposalOutput(draft, request);
         draft.getSections().stream().filter(s -> s.getHeading().equals("Payment Terms")).findFirst().orElseThrow()
@@ -70,7 +71,7 @@ class ContractDraftTemplateTest {
     }
 
     @Test void guardrailsCatchFirstPersonAndPromisesAcrossLineBreaks() {
-        var service = new AIService(WebClient.builder(), new ObjectMapper());
+        var service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         var request = minimalRequest();
         var draft = service.generateProposalContract(request, 101L);
         // Multi-line HTML: the old String.matches(".*...") checks never fired on this.
@@ -81,7 +82,7 @@ class ContractDraftTemplateTest {
     }
 
     @Test void guardrailsAllowOrdinaryWordsLikeFullPayment() {
-        var service = new AIService(WebClient.builder(), new ObjectMapper());
+        var service = new AIService(new GeminiClient(RestClient.builder(), "", GeminiClient.DEFAULT_API_URL), new ObjectMapper());
         var request = minimalRequest();
         var draft = service.generateProposalContract(request, 102L);
         setScope(draft, "<p>The engagement covers the build.</p>\n<p>Full payment is due on acceptance.</p>");

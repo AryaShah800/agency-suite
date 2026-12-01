@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.client.RazorpayClient;
 import com.freelancesuite.dto.PaymentDto;
 import com.freelancesuite.dto.PaymentVerificationRequest;
 import com.freelancesuite.entity.Agency;
@@ -21,13 +22,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
-import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -37,12 +38,14 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 class PaymentServiceTest {
 
     private InvoiceRepository invoices;
     private PaymentRepository payments;
-    private ExchangeFunction exchange;
+    private MockRestServiceServer razorpayApi;
     private PaymentService service;
     private Invoice invoice;
     private UserPrincipal principal;
@@ -51,9 +54,10 @@ class PaymentServiceTest {
     void setUp() {
         invoices = mock(InvoiceRepository.class);
         payments = mock(PaymentRepository.class);
-        exchange = mock(ExchangeFunction.class);
+        RestClient.Builder http = RestClient.builder();
+        razorpayApi = MockRestServiceServer.bindTo(http).ignoreExpectOrder(true).build();
         service = new PaymentService(invoices, payments, new PaymentRecordingService(invoices, payments),
-                WebClient.builder().exchangeFunction(exchange), new ObjectMapper(), "key", "key-secret", "webhook-secret");
+                new RazorpayClient(http, "key", "key-secret"), new ObjectMapper(), "key", "key-secret", "webhook-secret");
         Agency agency = Agency.builder().name("Agency").build();
         agency.setId(7L);
         Client client = Client.builder().agency(agency).email("client@example.test").build();
@@ -270,16 +274,14 @@ class PaymentServiceTest {
         String payment = """
                 {"id":"pay_1","order_id":"%s","status":"%s","amount":%s,"currency":"%s"}
                 """.formatted(orderId, status, paymentAmount, paymentCurrency);
-        when(exchange.exchange(any())).thenAnswer(call -> {
-            String path = ((org.springframework.web.reactive.function.client.ClientRequest) call.getArgument(0)).url().getPath();
-            String body = switch (path) {
-                case "/v1/orders/order_1" -> order;
-                case "/v1/payments/pay_1" -> payment;
-                default -> throw new AssertionError("Unexpected Razorpay request: " + path);
-            };
-            return Mono.just(ClientResponse.create(HttpStatus.OK).header("Content-Type", "application/json")
-                    .body(body).build());
-        });
+        // Basic auth is asserted so a refactor cannot silently drop the API credentials.
+        razorpayApi.expect(ExpectedCount.manyTimes(), requestTo(RazorpayClient.BASE_URL + "/orders/order_1"))
+                .andExpect(method(org.springframework.http.HttpMethod.GET))
+                .andExpect(header("Authorization", "Basic a2V5OmtleS1zZWNyZXQ="))
+                .andRespond(withSuccess(order, MediaType.APPLICATION_JSON));
+        razorpayApi.expect(ExpectedCount.manyTimes(), requestTo(RazorpayClient.BASE_URL + "/payments/pay_1"))
+                .andExpect(method(org.springframework.http.HttpMethod.GET))
+                .andRespond(withSuccess(payment, MediaType.APPLICATION_JSON));
     }
 
     private void assertPaymentDto(Payment expected, PaymentDto actual) {
