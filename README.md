@@ -1,6 +1,6 @@
 # Freelance Agency Suite — Client Management & Ops Platform
 
-[![CI](https://github.com/AryaShah800/FreelanceAgency-Project-Client-Management-Suite/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/AryaShah800/FreelanceAgency-Project-Client-Management-Suite/actions/workflows/ci-cd.yml)
+[![CI](https://github.com/AryaShah800/agency-suite/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/AryaShah800/agency-suite/actions/workflows/ci-cd.yml)
 
 **[Live recruiter demo](https://freelance-agency-demo-tau.vercel.app)** (press *Try the recruiter demo*; shared synthetic workspace on in-memory H2, API on Render's free tier, so the first request can take up to a minute) · Java 21 · Spring Boot · React · PostgreSQL
 
