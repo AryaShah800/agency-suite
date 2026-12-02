@@ -65,7 +65,7 @@ export default function Tasks() {
   ].filter((id) => id != null))].sort((a, b) => a - b).join(',');
 
   useEffect(() => {
-    if (!['OWNER', 'ADMIN', 'MEMBER'].includes(role) || !projectIds) return;
+    if (!['OWNER', 'MEMBER'].includes(role) || !projectIds) return;
     const topics = projectIds.split(',').map((id) => `/topic/project/${id}`);
     topics.forEach((topic) => wsService.subscribe(topic, () => fetchTasks()));
     return () => topics.forEach((topic) => wsService.unsubscribe(topic));

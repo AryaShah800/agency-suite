@@ -26,6 +26,14 @@ export default function TeamSettings() {
     try { await api.post(`/agency/team/members/${member.id}/deactivate`); setMessage(`${member.name} was deactivated.`); await refresh(); }
     catch (err) { setError(err.response?.data?.message || 'Could not deactivate this account.'); }
   };
+  const saveRate = async (member, value) => {
+    const hourlyRate = Number(value);
+    if (value === '' || Number.isNaN(hourlyRate) || hourlyRate < 0) { setError('Hourly rate must be 0 or more.'); return; }
+    if (hourlyRate === Number(member.hourlyRate ?? 0)) return;
+    setError(''); setMessage('');
+    try { await api.put(`/agency/team/members/${member.id}/hourly-rate`, { hourlyRate }); setMessage(`${member.name}'s hourly rate is now ₹${hourlyRate}.`); await refresh(); }
+    catch (err) { setError(err.response?.data?.message || 'Could not update the hourly rate.'); }
+  };
   const revoke = async (invite) => {
     setError(''); setMessage('');
     try { await api.delete(`/agency/team/invitations/${invite.id}`); setMessage(`Invitation for ${invite.email} was revoked.`); await refresh(); }
@@ -53,6 +61,12 @@ export default function TeamSettings() {
         {team.members.map(member => <div key={member.id} className="flex items-center justify-between gap-4 px-5 py-4">
           <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{member.name}</p><p className="truncate text-xs text-ink-muted">{member.email} · {member.role === 'MEMBER' ? 'Staff' : member.role}</p></div>
           <div className="flex shrink-0 items-center gap-3">
+            <label className="flex items-center gap-1 text-xs text-ink-muted">₹/hr
+              <input type="number" min="0" step="50" defaultValue={member.hourlyRate ?? 0} key={`${member.id}-${member.hourlyRate}`}
+                aria-label={`Hourly rate for ${member.name}`} onBlur={e => saveRate(member, e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                className="w-24 rounded border border-border bg-paper p-1.5 text-right text-sm text-ink" />
+            </label>
             <span className={`rounded px-2 py-1 text-[10px] font-semibold ${member.enabled ? 'bg-forest-soft text-forest' : 'bg-rust-soft/30 text-rust'}`}>{member.enabled ? 'Active' : 'Deactivated'}</span>
             {member.role !== 'OWNER' && member.enabled && <button onClick={() => deactivate(member)} aria-label={`Deactivate ${member.name}`} className="rounded p-2 text-rust hover:bg-rust-soft/30"><UserX className="h-4 w-4" /></button>}
           </div>

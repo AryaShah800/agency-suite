@@ -26,7 +26,5 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     @Query("SELECT i FROM Invoice i WHERE i.project.client.agency.id = :agencyId AND LOWER(i.project.client.email) = LOWER(:email)")
     List<Invoice> findByAgencyIdAndClientEmailIgnoreCase(@Param("agencyId") Long agencyId, @Param("email") String email);
 
-    List<Invoice> findByIsRecurringTrue();
-
     long countByProjectId(Long projectId);
 }

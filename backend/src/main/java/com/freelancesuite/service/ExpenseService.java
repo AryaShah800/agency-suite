@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.freelancesuite.util.LaborCost;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.HashMap;
@@ -72,10 +73,8 @@ public class ExpenseService {
         List<TimeEntry> timeEntries = timeEntryRepository.findByTaskProjectId(project.getId());
         for (TimeEntry te : timeEntries) {
             if (te.getEndTime() != null) {
-                double hours = te.getDurationMinutes() / 60.0;
-                double rate = (te.getUser() != null && te.getUser().getHourlyRate() != null)
-                        ? te.getUser().getHourlyRate() : 100.0; // Default rate if none
-                laborCosts = laborCosts.add(BigDecimal.valueOf(hours * rate));
+                BigDecimal rate = te.getUser() != null ? te.getUser().getHourlyRate() : null;
+                laborCosts = laborCosts.add(LaborCost.of(te.getDurationMinutes(), rate));
             }
         }
 

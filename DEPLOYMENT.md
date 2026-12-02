@@ -4,7 +4,7 @@ The original production target was **PostgreSQL 16 on Neon**, while the current
 Neon staging database reports PostgreSQL 18.6. Confirm the production major
 version and align staging, production, and backup client tools before release.
 The production Spring profile enables Flyway and validates Hibernate mappings.
-The first startup applies the full Flyway migration chain (V1-V4 today);
+The first startup applies the full Flyway migration chain (V1-V5 today);
 do not manually create the schema or run Hibernate `ddl-auto=update`.
 CI also applies the full migration chain and validates the Hibernate mappings
 against an isolated PostgreSQL 16 service. The configured Neon staging database
@@ -300,6 +300,8 @@ changing the database connection without deleting the previous database.
 - V4 drops the unused contract/version/signer tables from V1. They never had an
   API, service or UI. The proposal acceptance record (signature name, hash and
   generated PDF) is the only signing record until a signing provider is chosen.
+- V5 changes `app_users.hourly_rate` to `NUMERIC(10,2)` (existing values are rounded
+  to paise) and drops `invoices.is_recurring`, a flag the app saved but never used.
 - Neon staging has applied and validated Flyway V1 -> V2. On 2026-10-09 the
   packaged `prod` app started against staging, confirmed there were no pending
   migrations, and passed Hibernate schema validation. That smoke check used

@@ -19,15 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class PublicPortalController {
 
     private final ProposalConversionService conversionService;
-    private final com.github.benmanes.caffeine.cache.Cache<String, Integer> requestCounts =
-        com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
-            .expireAfterWrite(1, java.util.concurrent.TimeUnit.MINUTES)
-            .maximumSize(1000)
-            .build();
+    private final com.freelancesuite.util.FixedWindowRateLimiter requestLimiter =
+        new com.freelancesuite.util.FixedWindowRateLimiter(20, java.time.Duration.ofMinutes(1), 10_000);
 
     private void enforceRateLimit(String ip) {
-        Integer count = requestCounts.asMap().compute(ip, (k, v) -> (v == null) ? 1 : v + 1);
-        if (count > 20) {
+        if (!requestLimiter.tryAcquire(ip)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rate limit exceeded");
         }
     }

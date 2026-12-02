@@ -141,7 +141,7 @@ class ProjectLoggedValueIntegrationTest {
     private AppUser user(Agency userAgency, Double rate) {
         AppUser user = AppUser.builder().agency(userAgency).name("Worker")
                 .email(UUID.randomUUID() + "@example.test").passwordHash("").role(Role.OWNER).build();
-        user.setHourlyRate(rate);
+        user.setHourlyRate(rate == null ? null : java.math.BigDecimal.valueOf(rate));
         return userRepo.save(user);
     }
 

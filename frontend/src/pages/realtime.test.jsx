@@ -49,7 +49,7 @@ it('subscribes to loaded task and project IDs, refreshes, and cleans up when IDs
   ]);
 });
 
-it.each(['OWNER', 'ADMIN', 'MEMBER'])('shows only the open task comments for %s and unsubscribes', async (role) => {
+it.each(['OWNER', 'MEMBER'])('shows only the open task comments for %s and unsubscribes', async (role) => {
   session.user.role = role;
   api.get.mockResolvedValue({ data: [] });
   const { unmount } = render(<TaskCommentDrawer task={{ id: 7, projectId: 2, title: 'Task' }} />);

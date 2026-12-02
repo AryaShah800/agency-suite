@@ -22,7 +22,7 @@ public interface TimeEntryRepository extends JpaRepository<TimeEntry, Long> {
 
     List<TimeEntry> findByTaskProjectId(Long projectId);
 
-    @Query("SELECT te.task.project.id, SUM(te.durationMinutes / 60.0 * COALESCE(te.user.hourlyRate, 0.0)) " +
+    @Query("SELECT te.task.project.id, SUM(te.durationMinutes / 60.0 * COALESCE(te.user.hourlyRate, 0)) " +
            "FROM TimeEntry te WHERE te.task.project.client.agency.id = :agencyId " +
            "AND te.task.project.id IN :projectIds AND te.endTime IS NOT NULL AND te.durationMinutes > 0 " +
            "GROUP BY te.task.project.id")

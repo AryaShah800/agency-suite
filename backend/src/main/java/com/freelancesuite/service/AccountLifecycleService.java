@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.util.FixedWindowRateLimiter;
 import com.freelancesuite.dto.*;
 import com.freelancesuite.entity.*;
 import com.freelancesuite.entity.enums.AccountTokenPurpose;
@@ -7,8 +8,6 @@ import com.freelancesuite.entity.enums.Role;
 import com.freelancesuite.repository.*;
 import com.freelancesuite.security.UserPrincipal;
 import com.freelancesuite.util.Sha256Util;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -39,11 +38,9 @@ public class AccountLifecycleService {
     private final PasswordEncoder passwordEncoder;
     private final EmailDeliveryService emailDelivery;
     @Value("${app.bootstrap.secret:}") private String bootstrapSecret;
-    private final Cache<String, Integer> registrationAttempts = Caffeine.newBuilder()
-            .maximumSize(50_000)
-            .expireAfterWrite(Duration.ofHours(1))
-            .build();
     private static final int MAX_REGISTRATIONS_PER_IP_PER_HOUR = 10;
+    private final FixedWindowRateLimiter registrationAttempts =
+            new FixedWindowRateLimiter(MAX_REGISTRATIONS_PER_IP_PER_HOUR, Duration.ofHours(1), 50_000);
 
     public AccountLifecycleService(AgencyRepository agencyRepository, AppUserRepository userRepository,
                                    AccountActionTokenRepository actionTokenRepository,
@@ -83,9 +80,7 @@ public class AccountLifecycleService {
 
     @Transactional
     public void registerAgencyOwner(RegisterRequest request, String clientAddress) {
-        String rateLimitKey = clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress;
-        int attempts = registrationAttempts.asMap().merge(rateLimitKey, 1, Integer::sum);
-        if (attempts > MAX_REGISTRATIONS_PER_IP_PER_HOUR) {
+        if (!registrationAttempts.tryAcquire(clientAddress)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Too many account creation attempts. Try again later.");
         }
@@ -213,7 +208,8 @@ public class AccountLifecycleService {
     public TeamOverviewDto getTeam(Long agencyId) {
         List<TeamMemberDto> members = userRepository.findByAgencyId(agencyId).stream()
                 .filter(user -> user.getRole() != Role.CLIENT)
-                .map(user -> new TeamMemberDto(user.getId(), user.getName(), user.getEmail(), user.getRole(), user.isEnabled()))
+                .map(user -> new TeamMemberDto(user.getId(), user.getName(), user.getEmail(), user.getRole(), user.isEnabled(),
+                        user.getHourlyRate()))
                 .toList();
         List<PendingInvitationDto> invitations = invitationRepository
                 .findByAgencyIdAndAcceptedAtIsNullAndRevokedAtIsNull(agencyId).stream()
@@ -230,6 +226,17 @@ public class AccountLifecycleService {
         if (!invitation.getAgency().getId().equals(owner.getAgencyId())) throw new AccessDeniedException("Invitation belongs to another agency.");
         if (invitation.getAcceptedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation has already been accepted.");
         invitation.setRevokedAt(LocalDateTime.now());
+    }
+
+    /** Sets the rate used for profitability and for invoices built from logged time. */
+    @Transactional
+    public void updateHourlyRate(Long memberId, java.math.BigDecimal hourlyRate, UserPrincipal owner) {
+        AppUser user = userRepository.findById(memberId).orElseThrow(() -> new IllegalArgumentException("Team member not found."));
+        if (!user.getAgency().getId().equals(owner.getAgencyId()) || user.getRole() == Role.CLIENT) {
+            throw new AccessDeniedException("Only this agency's own team accounts have an hourly rate.");
+        }
+        user.setHourlyRate(hourlyRate.setScale(2, java.math.RoundingMode.HALF_UP));
+        userRepository.save(user);
     }
 
     @Transactional

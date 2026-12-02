@@ -24,28 +24,27 @@ public class AuditEventService {
         this.agencyRepository = agencyRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<AuditEventDto> getAuditFeedForAgency(Long agencyId) {
         return auditEventRepository.findByAgencyIdOrderByTimestampDesc(agencyId)
                 .stream().map(this::mapToDto).collect(Collectors.toList());
     }
 
+    /**
+     * Writes the audit row in the caller's transaction, so it commits exactly when the
+     * audited change commits. A failed insert used to be caught and printed, but the
+     * repository call had already marked the shared transaction rollback-only, so the
+     * catch only hid the real cause of the rollback.
+     */
     @Transactional
     public void logEvent(Long agencyId, String actor, String action, String details) {
-        try {
-            Agency agency = agencyRepository.findById(agencyId).orElse(null);
-            if (agency == null) return;
-
-            AuditEvent event = AuditEvent.builder()
-                    .agency(agency)
-                    .actor(actor)
-                    .action(action)
-                    .details(details)
-                    .build();
-
-            auditEventRepository.save(event);
-        } catch (Exception e) {
-            System.err.println("Audit logging warning: " + e.getMessage());
-        }
+        Agency agency = agencyRepository.getReferenceById(agencyId);
+        auditEventRepository.save(AuditEvent.builder()
+                .agency(agency)
+                .actor(actor)
+                .action(action)
+                .details(details)
+                .build());
     }
 
     private AuditEventDto mapToDto(AuditEvent event) {

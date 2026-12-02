@@ -6,6 +6,7 @@ import com.freelancesuite.entity.*;
 import com.freelancesuite.entity.enums.InvoiceStatus;
 import com.freelancesuite.repository.*;
 import com.freelancesuite.security.UserPrincipal;
+import com.freelancesuite.util.LaborCost;
 import com.freelancesuite.util.PdfGeneratorUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -106,7 +107,6 @@ public class InvoiceService {
                 .totalAmount(tax.totalAmount)
                 .status(InvoiceStatus.DRAFT)
                 .dueDate(dto.getDueDate() != null ? dto.getDueDate() : LocalDate.now().plusDays(14))
-                .isRecurring(dto.getIsRecurring() != null ? dto.getIsRecurring() : false)
                 .build();
 
         for (InvoiceLineItem item : lineItems) {
@@ -132,15 +132,18 @@ public class InvoiceService {
         BigDecimal subtotal = BigDecimal.ZERO;
 
         for (TimeEntry te : unbilled) {
-            double hours = te.getDurationMinutes() / 60.0;
-            double rate = (te.getUser() != null && te.getUser().getHourlyRate() != null && te.getUser().getHourlyRate() > 0)
-                    ? te.getUser().getHourlyRate() : 150.0;
-
-            BigDecimal amount = BigDecimal.valueOf(hours * rate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal rate = te.getUser() != null ? te.getUser().getHourlyRate() : null;
+            if (!LaborCost.hasRate(rate)) {
+                String who = te.getUser() != null ? te.getUser().getName() : "an unassigned user";
+                throw new IllegalArgumentException("Set an hourly rate for " + who
+                        + " before invoicing their logged time.");
+            }
+            BigDecimal amount = LaborCost.of(te.getDurationMinutes(), rate);
             subtotal = subtotal.add(amount);
 
             InvoiceLineItem item = InvoiceLineItem.builder()
-                    .description("Logged Work: " + te.getTask().getTitle() + " (" + String.format("%.2f", hours) + " hrs @ ₹" + rate + "/hr)")
+                    .description("Logged Work: " + te.getTask().getTitle() + " (" + LaborCost.hours(te.getDurationMinutes())
+                            + " hrs @ ₹" + rate.stripTrailingZeros().toPlainString() + "/hr)")
                     .quantity(1)
                     .unitPrice(amount)
                     .amount(amount)
@@ -161,7 +164,6 @@ public class InvoiceService {
                 .totalAmount(tax.totalAmount)
                 .status(InvoiceStatus.DRAFT)
                 .dueDate(LocalDate.now().plusDays(14))
-                .isRecurring(false)
                 .build();
 
         for (InvoiceLineItem item : lineItems) {
@@ -286,7 +288,6 @@ public class InvoiceService {
                 .totalAmount(invoice.getTotalAmount())
                 .status(invoice.getStatus())
                 .dueDate(invoice.getDueDate())
-                .isRecurring(invoice.getIsRecurring())
                 .lineItems(items)
                 .createdAt(invoice.getCreatedAt())
                 .build();
