@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 
 public class PublishProposalRequest {
+    /** Optional: link the proposal to an existing client of the same agency. */
+    private Long clientId;
     @NotBlank
     @Size(max = 200)
     private String clientName;
@@ -34,6 +36,8 @@ public class PublishProposalRequest {
 
     public PublishProposalRequest() {}
 
+    public Long getClientId() { return clientId; }
+    public void setClientId(Long clientId) { this.clientId = clientId; }
     public String getClientName() { return clientName; }
     public void setClientName(String clientName) { this.clientName = clientName; }
     public String getClientEmail() { return clientEmail; }

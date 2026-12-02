@@ -204,4 +204,46 @@ class ProposalConversionServiceTest {
 
         assertThrows(IllegalStateException.class, () -> service.convertProposalToProject("tok-123"));
     }
+
+    @Test
+    void convertUsesTheLinkedClientEvenWhenTheCompanyNameNoLongerMatches() {
+        Proposal proposal = openProposal();
+        proposal.setSigned(true);
+        proposal.setSignatureName("Jane Doe");
+        proposal.setSignedAt(LocalDateTime.now());
+        Client linked = Client.builder().companyName("Acme Holdings (renamed)").email("contact@acme.co")
+                .dealStage(DealStage.PROPOSAL_SENT).build();
+        proposal.setClient(linked);
+
+        when(proposalRepository.findByShareToken("tok-123")).thenReturn(Optional.of(proposal));
+        when(clientRepository.save(any(Client.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> {
+            Project p = inv.getArgument(0);
+            p.setId(43L);
+            return p;
+        });
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(proposalRepository.saveAndFlush(any(Proposal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.convertProposalToProject("tok-123");
+
+        assertEquals(DealStage.WON, linked.getDealStage());
+        verify(clientRepository, never()).findByAgencyIdAndCompanyNameIgnoreCase(any(), any());
+        verify(projectRepository).save(argThat(p -> p.getClient() == linked));
+    }
+
+    @Test
+    void acceptanceLinksTheClientRecordItCreates() {
+        Proposal proposal = openProposal();
+        when(proposalRepository.findByShareToken("tok-123")).thenReturn(Optional.of(proposal));
+        when(clientRepository.findByAgencyIdAndCompanyNameIgnoreCase(any(), any())).thenReturn(Optional.empty());
+        when(clientRepository.save(any(Client.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(proposalRepository.saveAndFlush(any(Proposal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordProposalAcceptance("tok-123", "Jane Doe", proposal.getClientEmail() == null
+                ? "jane@acme.co" : proposal.getClientEmail());
+
+        assertNotNull(proposal.getClient(), "the new client row is linked by foreign key");
+        assertEquals(proposal.getClientName(), proposal.getClient().getCompanyName());
+    }
 }

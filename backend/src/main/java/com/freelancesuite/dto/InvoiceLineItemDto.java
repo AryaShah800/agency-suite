@@ -1,5 +1,6 @@
 package com.freelancesuite.dto;
 
+import com.freelancesuite.entity.enums.SacCode;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -20,6 +21,9 @@ public class InvoiceLineItemDto {
     private BigDecimal unitPrice;
 
     private BigDecimal amount;
+
+    /** Optional on create (defaults to SAC 998314, IT design and development). */
+    private SacCode sacCode;
 
     public InvoiceLineItemDto() {}
 
@@ -45,12 +49,18 @@ public class InvoiceLineItemDto {
         public InvoiceLineItemDtoBuilder quantity(Integer quantity) { this.quantity = quantity; return this; }
         public InvoiceLineItemDtoBuilder unitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; return this; }
         public InvoiceLineItemDtoBuilder amount(BigDecimal amount) { this.amount = amount; return this; }
+        private SacCode sacCode;
+        public InvoiceLineItemDtoBuilder sacCode(SacCode sacCode) { this.sacCode = sacCode; return this; }
 
         public InvoiceLineItemDto build() {
-            return new InvoiceLineItemDto(id, description, quantity, unitPrice, amount);
+            InvoiceLineItemDto dto = new InvoiceLineItemDto(id, description, quantity, unitPrice, amount);
+            dto.setSacCode(sacCode);
+            return dto;
         }
     }
 
+    public SacCode getSacCode() { return sacCode; }
+    public void setSacCode(SacCode sacCode) { this.sacCode = sacCode; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getDescription() { return description; }

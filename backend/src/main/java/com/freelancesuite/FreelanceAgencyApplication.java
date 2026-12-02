@@ -3,14 +3,12 @@ package com.freelancesuite;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.core.env.Environment;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
 
 @SpringBootApplication
-@EnableScheduling
 public class FreelanceAgencyApplication {
 
     public static void main(String[] args) {

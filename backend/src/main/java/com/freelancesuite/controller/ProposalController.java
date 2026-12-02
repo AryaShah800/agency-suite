@@ -1,5 +1,7 @@
 package com.freelancesuite.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.PublishProposalRequest;
 import com.freelancesuite.dto.ProposalListItemDto;
 import com.freelancesuite.security.UserPrincipal;
@@ -25,9 +27,11 @@ public class ProposalController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    public ResponseEntity<List<ProposalListItemDto>> listProposals(
-            @AuthenticationPrincipal UserPrincipal userPrincipal) {
-        return ResponseEntity.ok(proposalService.listForAgency(userPrincipal.getAgencyId()));
+    public ResponseEntity<PageResponse<ProposalListItemDto>> listProposals(
+            @AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(proposalService.listForAgency(userPrincipal.getAgencyId(), page, size));
     }
 
     // Agency publishes the proposal and gets a share token

@@ -89,7 +89,7 @@ class ProjectLoggedValueIntegrationTest {
 
     @Test
     void aggregatesCompletedTimeAtEachUsersRateInOneQueryForTheList() {
-        List<ProjectDto> projects = projectService.getProjectsForUser(principal(Role.OWNER, owner.getEmail()));
+        List<ProjectDto> projects = projectService.getProjectsForUser(principal(Role.OWNER, owner.getEmail()), 0, null).items();
 
         assertEquals(2, projects.size());
         ProjectDto logged = projects.stream().filter(p -> p.getId().equals(project.getId())).findFirst().orElseThrow();
@@ -105,7 +105,7 @@ class ProjectLoggedValueIntegrationTest {
     @Test
     void staffMembersDoNotSeeLoggedValueJustAsTheyDoNotSeeBudget() {
         taskRepo.save(Task.builder().project(project).title("Assigned").assignedTo(owner).build());
-        List<ProjectDto> projects = projectService.getProjectsForUser(principal(Role.MEMBER, owner.getEmail()));
+        List<ProjectDto> projects = projectService.getProjectsForUser(principal(Role.MEMBER, owner.getEmail()), 0, null).items();
 
         assertFalse(projects.isEmpty());
         projects.forEach(p -> {
@@ -120,7 +120,7 @@ class ProjectLoggedValueIntegrationTest {
                 .email("unrelated-" + UUID.randomUUID() + "@example.test").build());
         Project unrelatedProject = project(unrelatedClient, "Another client's work");
         UserPrincipal viewer = principal(Role.CLIENT, client.getEmail());
-        List<ProjectDto> projects = projectService.getProjectsForUser(viewer);
+        List<ProjectDto> projects = projectService.getProjectsForUser(viewer, 0, null).items();
 
         assertEquals(2, projects.size());
         ProjectDto logged = projects.stream().filter(p -> p.getId().equals(project.getId())).findFirst().orElseThrow();

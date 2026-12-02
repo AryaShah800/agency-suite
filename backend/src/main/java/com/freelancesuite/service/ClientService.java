@@ -1,5 +1,9 @@
 package com.freelancesuite.service;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.ClientDto;
 import com.freelancesuite.entity.Agency;
 import com.freelancesuite.entity.Client;
@@ -28,15 +32,13 @@ public class ClientService {
         this.projectRepository = projectRepository;
     }
 
-    public List<ClientDto> getAllClients(Long agencyId, DealStage dealStage) {
-        List<Client> clients;
-        if (dealStage != null) {
-            clients = clientRepository.findByAgencyIdAndDealStage(agencyId, dealStage);
-        } else {
-            clients = clientRepository.findByAgencyId(agencyId);
-        }
-
-        return clients.stream().map(this::mapToDto).collect(Collectors.toList());
+    public PageResponse<ClientDto> getAllClients(Long agencyId, DealStage dealStage, int page, Integer size) {
+        PageRequest request = PageRequest.of(Math.max(0, page), PageResponse.clampSize(size),
+                Sort.by("companyName").and(Sort.by("id")));
+        Page<Client> clients = dealStage != null
+                ? clientRepository.findPageByAgencyIdAndDealStage(agencyId, dealStage, request)
+                : clientRepository.findPageByAgencyId(agencyId, request);
+        return PageResponse.of(clients, this::mapToDto);
     }
 
     public ClientDto getClientById(Long id, Long agencyId) {

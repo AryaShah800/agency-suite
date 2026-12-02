@@ -163,9 +163,11 @@ public class AccountLifecycleService {
         LocalDateTime expiresAt = LocalDateTime.now().plusDays(7);
         invitationRepository.save(new AgencyInvitation(agency, inviterUser, email, request.getRole(),
                 Sha256Util.hexDigest(rawToken), expiresAt, LocalDateTime.now()));
-        emailDelivery.sendAccountLink(email, "Invitation to " + agency.getName(),
-                "You were invited to join " + agency.getName() + " as " + displayRole(request.getRole())
-                        + ". This invitation expires in 7 days.", emailDelivery.link("/accept-invite", rawToken));
+        String subject = "Invitation to " + agency.getName();
+        String message = "You were invited to join " + agency.getName() + " as " + displayRole(request.getRole())
+                + ". This invitation expires in 7 days.";
+        String url = emailDelivery.link("/accept-invite", rawToken);
+        AfterCommit.run(() -> emailDelivery.sendAccountLink(email, subject, message, url));
     }
 
     @Transactional
@@ -183,9 +185,11 @@ public class AccountLifecycleService {
         String rawToken = newOpaqueToken();
         invitationRepository.save(new AgencyInvitation(agency, inviterUser, email, Role.CLIENT,
                 Sha256Util.hexDigest(rawToken), LocalDateTime.now().plusDays(7), LocalDateTime.now()));
-        emailDelivery.sendAccountLink(email, "Client portal invitation to " + agency.getName(),
-                "You were invited to access the client portal for " + agency.getName()
-                        + ". This invitation expires in 7 days.", emailDelivery.link("/accept-invite", rawToken));
+        String subject = "Client portal invitation to " + agency.getName();
+        String message = "You were invited to access the client portal for " + agency.getName()
+                + ". This invitation expires in 7 days.";
+        String url = emailDelivery.link("/accept-invite", rawToken);
+        AfterCommit.run(() -> emailDelivery.sendAccountLink(email, subject, message, url));
     }
 
     @Transactional

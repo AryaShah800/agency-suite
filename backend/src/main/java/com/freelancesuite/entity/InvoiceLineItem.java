@@ -1,6 +1,7 @@
 package com.freelancesuite.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.freelancesuite.entity.enums.SacCode;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 
@@ -29,6 +30,11 @@ public class InvoiceLineItem {
     @Column(nullable = false)
     private BigDecimal amount;
 
+    /** GST service classification printed on the tax invoice; software work defaults to SAC 998314. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sac_code", nullable = false, length = 16)
+    private SacCode sacCode = SacCode.SAC_998314;
+
     public InvoiceLineItem() {}
 
     public InvoiceLineItem(Long id, Invoice invoice, String description, Integer quantity, BigDecimal unitPrice, BigDecimal amount) {
@@ -56,9 +62,13 @@ public class InvoiceLineItem {
         public InvoiceLineItemBuilder quantity(Integer quantity) { this.quantity = quantity; return this; }
         public InvoiceLineItemBuilder unitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; return this; }
         public InvoiceLineItemBuilder amount(BigDecimal amount) { this.amount = amount; return this; }
+        private SacCode sacCode = SacCode.SAC_998314;
+        public InvoiceLineItemBuilder sacCode(SacCode sacCode) { if (sacCode != null) this.sacCode = sacCode; return this; }
 
         public InvoiceLineItem build() {
-            return new InvoiceLineItem(id, invoice, description, quantity, unitPrice, amount);
+            InvoiceLineItem item = new InvoiceLineItem(id, invoice, description, quantity, unitPrice, amount);
+            item.setSacCode(sacCode);
+            return item;
         }
     }
 
@@ -74,4 +84,6 @@ public class InvoiceLineItem {
     public void setUnitPrice(BigDecimal unitPrice) { this.unitPrice = unitPrice; }
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
+    public SacCode getSacCode() { return sacCode; }
+    public void setSacCode(SacCode sacCode) { this.sacCode = sacCode == null ? SacCode.SAC_998314 : sacCode; }
 }

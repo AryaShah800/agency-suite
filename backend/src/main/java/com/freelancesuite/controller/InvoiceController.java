@@ -1,5 +1,7 @@
 package com.freelancesuite.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.InvoiceDto;
 import com.freelancesuite.entity.enums.InvoiceStatus;
 import com.freelancesuite.security.UserPrincipal;
@@ -30,8 +32,10 @@ public class InvoiceController {
     }
 
     @GetMapping
-    public ResponseEntity<List<InvoiceDto>> getAllInvoices(@AuthenticationPrincipal UserPrincipal userPrincipal) {
-        return ResponseEntity.ok(invoiceService.getInvoicesForUser(userPrincipal));
+    public ResponseEntity<PageResponse<InvoiceDto>> getAllInvoices(@AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(invoiceService.getInvoicesForUser(userPrincipal, page, size));
     }
 
     @GetMapping("/{id}")

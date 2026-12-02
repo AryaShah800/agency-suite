@@ -83,12 +83,12 @@ public class PdfGeneratorUtil {
             document.add(Chunk.NEWLINE);
 
             // Line Items Table
-            PdfPTable table = new PdfPTable(4);
+            PdfPTable table = new PdfPTable(5);
             table.setWidthPercentage(100);
-            table.setWidths(new float[]{4, 1, 2, 2});
+            table.setWidths(new float[]{4, 1.3f, 1, 2, 2});
 
             // Table Headers
-            String[] headers = {"Item Description", "Qty", "Unit Price (₹)", "Amount (₹)"};
+            String[] headers = {"Item Description", "SAC", "Qty", "Unit Price (₹)", "Amount (₹)"};
             for (String header : headers) {
                 PdfPCell cell = new PdfPCell(new Phrase(header, boldFont));
                 cell.setBackgroundColor(new Color(240, 240, 240));
@@ -99,6 +99,7 @@ public class PdfGeneratorUtil {
             // Populate Items
             for (InvoiceLineItem item : invoice.getLineItems()) {
                 table.addCell(new Phrase(item.getDescription(), regularFont));
+                table.addCell(new Phrase(item.getSacCode().getCode(), regularFont));
                 table.addCell(new Phrase(String.valueOf(item.getQuantity()), regularFont));
                 table.addCell(new Phrase(item.getUnitPrice().toString(), regularFont));
                 table.addCell(new Phrase(item.getAmount().toString(), regularFont));
