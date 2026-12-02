@@ -58,10 +58,22 @@ public class ProjectService {
             default -> projectRepository.findPageByAgencyId(agencyId, request);
         };
 
-        // Logged value is computed for this page only, in one grouped query.
+        // Logged value (and, for owners, recorded expenses) for this page only, one grouped query each.
         Map<Long, BigDecimal> loggedValues = getLoggedValues(projects.getContent(), agencyId);
-        return PageResponse.of(projects, project -> mapToDto(project, userPrincipal.getRole(),
-                loggedValues.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2))));
+        Map<Long, BigDecimal> expenses = new java.util.HashMap<>();
+        if (userPrincipal.getRole() == Role.OWNER && !projects.isEmpty()) {
+            for (Object[] row : expenseRepository.sumByProjectIds(projects.map(Project::getId).toList())) {
+                expenses.put((Long) row[0], ((BigDecimal) row[1]).setScale(2, java.math.RoundingMode.HALF_UP));
+            }
+        }
+        return PageResponse.of(projects, project -> {
+            ProjectDto dto = mapToDto(project, userPrincipal.getRole(),
+                    loggedValues.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2)));
+            if (userPrincipal.getRole() == Role.OWNER) {
+                dto.setExpenseTotal(expenses.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2)));
+            }
+            return dto;
+        });
     }
 
     @Transactional(readOnly = true)

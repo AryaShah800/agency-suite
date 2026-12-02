@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Sidebar from './components/Sidebar';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { FeedbackProvider } from './components/ui';
 import { trackPageView } from './services/analytics';
 import { normalizeRole } from './utils/roles';
 
@@ -60,11 +61,12 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   }
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-paper text-ink font-sans">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:shadow-lift">Skip to content</a>
       <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
+      <div id="main" className="flex-1 flex flex-col min-w-0">
         {import.meta.env.VITE_DEMO_ACCESS_ENABLED === 'true' && (
           <div role="status" className="border-b border-brass/30 bg-brass-soft/25 px-4 py-2 text-center text-xs font-medium text-ink-muted">
-            Recruiter demo workspace - shared synthetic data. Avoid entering real client information; changes may be reset. Email, AI-provider, and payment keys are disabled.
+            Demo workspace with sample data. Changes may be reset; email, AI and payments are switched off.
           </div>
         )}
         {children}
@@ -85,6 +87,7 @@ export default function App() {
   return (
     <AppErrorBoundary>
     <AuthProvider>
+    <FeedbackProvider>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AnalyticsRouteTracker />
         <Suspense fallback={<RouteLoading />}>
@@ -177,6 +180,7 @@ export default function App() {
         </Routes>
         </Suspense>
       </BrowserRouter>
+    </FeedbackProvider>
     </AuthProvider>
     </AppErrorBoundary>
   );

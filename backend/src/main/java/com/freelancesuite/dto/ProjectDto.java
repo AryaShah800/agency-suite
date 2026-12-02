@@ -26,6 +26,8 @@ public class ProjectDto {
     @DecimalMin(value = "0", message = "Budget cannot be negative")
     private BigDecimal budget;
     private BigDecimal loggedValue;
+    /** Owner only: recorded expenses excluding labour (labour is loggedValue). */
+    private BigDecimal expenseTotal;
 
     private LocalDate deadline;
     private List<UserDto> teamMembers;
@@ -88,6 +90,8 @@ public class ProjectDto {
     public void setDescription(String description) { this.description = description; }
     public BigDecimal getBudget() { return budget; }
     public void setBudget(BigDecimal budget) { this.budget = budget; }
+    public BigDecimal getExpenseTotal() { return expenseTotal; }
+    public void setExpenseTotal(BigDecimal expenseTotal) { this.expenseTotal = expenseTotal; }
     public BigDecimal getLoggedValue() { return loggedValue; }
     public void setLoggedValue(BigDecimal loggedValue) { this.loggedValue = loggedValue; }
     public LocalDate getDeadline() { return deadline; }

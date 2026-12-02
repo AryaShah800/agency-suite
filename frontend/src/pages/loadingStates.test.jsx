@@ -8,18 +8,25 @@ vi.mock('../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
 vi.mock('../components/Navbar', () => ({ default: () => <header /> }));
-vi.mock('../components/DashboardCharts', () => ({ default: () => <div data-testid="charts" /> }));
+vi.mock('../components/DashboardCharts', () => ({ RevenueChart: () => <div />, PipelineCard: () => <div />, InvoiceStatusCard: () => <div /> }));
 
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Dashboard from './Dashboard';
 import Clients from './Clients';
 
+const page = (items) => ({ items, page: 0, size: items.length, totalElements: items.length, hasNext: false });
+const ownerSummary = {
+  scope: 'AGENCY', projectCount: 1, taskCount: 1, tasksDone: 1, clientCount: 1, invoiceCount: 1,
+  paidRevenue: 12345, totalBudget: 50000, loggedValue: 0,
+  revenueByMonth: [{ month: '2026-11', value: 12345 }],
+  pipeline: { LEAD: 1 }, invoicesByStatus: [{ status: 'PAID', count: 1, total: 12345 }],
+  recentProjects: [{ id: 1, title: 'Website Redesign', clientName: 'Acme', budget: 50000, deadline: null, tasksDone: 1, taskCount: 1 }],
+  awaitingReview: [],
+};
 const data = {
-  '/projects': [{ id: 1, title: 'Website Redesign', clientName: 'Acme', budget: 50000 }],
-  '/tasks': [{ id: 1, projectId: 1, status: 'DONE', title: 'T' }],
-  '/invoices': [{ id: 1, status: 'PAID', totalAmount: 12345 }],
-  '/clients': [{ id: 1, companyName: 'Acme Corp', email: 'a@acme.test', dealStage: 'LEAD' }],
+  '/dashboard/summary': ownerSummary,
+  '/clients': page([{ id: 1, companyName: 'Acme Corp', email: 'a@acme.test', dealStage: 'LEAD' }]),
   '/audit-events': { items: [{ id: 1, actor: 'owner', timestamp: '2026-01-01T10:00:00', details: 'Did a thing' }], page: 0, size: 6, totalElements: 1, hasNext: false },
 };
 
@@ -33,23 +40,19 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('Dashboard loading states', () => {
-  it('shows client budget burn from project logged values, with missing values treated as zero', async () => {
-    useAuth.mockReturnValue({ user: { name: 'Client', role: 'CLIENT' } });
-    const clientData = {
-      '/projects': [
-        { id: 1, budget: 1000, loggedValue: 181.68 },
-        { id: 2, budget: 500, loggedValue: 118.32 },
-        { id: 3, budget: 500 },
-      ],
-      '/tasks': [{ id: 1, status: 'DONE', actualHours: 999 }],
-      '/invoices': [],
+  it('shows the client budget used from server totals', async () => {
+    useAuth.mockReturnValue({ user: { name: 'Client Person', role: 'CLIENT' } });
+    const clientSummary = {
+      ...ownerSummary, scope: 'CLIENT', totalBudget: 2000, loggedValue: 300, pipeline: null, clientCount: null,
+      awaitingReview: [{ id: 9, title: 'Homepage copy', projectId: 1, projectTitle: 'Website Redesign' }],
     };
-    api.get.mockImplementation((url) => Promise.resolve({ data: clientData[url] }));
-    const { container } = renderPage(<Dashboard />);
+    api.get.mockImplementation((url) => Promise.resolve({ data: url === '/dashboard/summary' ? clientSummary : null }));
+    renderPage(<Dashboard />);
 
-    expect(await screen.findByText(/Logged Work Value:/)).toHaveTextContent('₹300');
-    expect(screen.getByText('15% Consumed')).toBeInTheDocument();
-    expect(container.querySelector('[style="width: 15%;"]')).toBeInTheDocument();
+    expect(await screen.findByText('15%')).toBeInTheDocument();
+    expect(screen.getByText('₹300 of ₹2,000')).toBeInTheDocument();
+    expect(screen.getByText(/1 deliverable needs your review/)).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/audit-events', expect.anything());
   });
 
   it('shows skeletons, not fake zeros, while loading', () => {
@@ -58,7 +61,7 @@ describe('Dashboard loading states', () => {
     expect(screen.getByRole('status', { name: /loading project health/i })).toBeInTheDocument();
     expect(screen.queryByText(/₹0/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Showing 0 of 0/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No activity logged yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No activity yet/)).not.toBeInTheDocument();
   });
 
   it('shows the waking-up note only after 5 seconds', () => {
@@ -73,7 +76,8 @@ describe('Dashboard loading states', () => {
     api.get.mockImplementation((url) => Promise.resolve({ data: data[url] }));
     renderPage(<Dashboard />);
     expect(await screen.findByText('Website Redesign')).toBeInTheDocument();
-    expect(screen.getByText(/₹12,345/)).toBeInTheDocument();
+    expect(screen.getAllByText(/₹12,345/).length).toBeGreaterThan(0);
+    expect(api.get).toHaveBeenCalledWith('/dashboard/summary');
     expect(screen.getByText('Did a thing')).toBeInTheDocument();
     expect(screen.queryByText(/waking up/i)).not.toBeInTheDocument();
   });
@@ -84,7 +88,7 @@ describe('Dashboard loading states', () => {
     renderPage(<Dashboard />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load the dashboard/i);
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
-    expect(screen.queryByText(/No activity logged yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No activity yet/)).not.toBeInTheDocument();
   });
 });
 

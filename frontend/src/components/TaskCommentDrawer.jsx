@@ -3,49 +3,41 @@ import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { wsService } from '../services/websocket';
 import { X, Send, MessageSquare, Eye, EyeOff } from 'lucide-react';
+import { useFeedback } from './ui';
 
 export default function TaskCommentDrawer({ task, onClose }) {
   const { user } = useAuth();
+  const { toast } = useFeedback();
   const [comments, setComments] = useState([]);
   const [newComment, setNewComment] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
+  const taskId = task?.id;
+  const projectId = task?.projectId;
+  const role = user?.role;
   useEffect(() => {
-    if (task) {
-      fetchComments();
-      subscribeToLiveComments();
-    }
+    if (!taskId) return undefined;
+    let cancelled = false;
+    api.get(`/tasks/${taskId}/comments`)
+      .then((res) => { if (!cancelled) setComments(res.data); })
+      .catch((err) => console.error(err))
+      .finally(() => { if (!cancelled) setLoading(false); });
 
-    return () => {
-      if (task && task.projectId) {
-        wsService.unsubscribe(`/topic/project/${task.projectId}/comments`);
-      }
-    };
-  }, [task, user?.role]);
-
-  const subscribeToLiveComments = () => {
-    if (!task || !task.projectId || !['OWNER', 'MEMBER'].includes(user?.role)) return;
-    const topic = `/topic/project/${task.projectId}/comments`;
-    wsService.subscribe(topic, (incomingComment) => {
-      if (incomingComment.taskId !== task.id) return;
-      setComments((prev) => {
-        if (prev.some((c) => c.id === incomingComment.id)) return prev;
-        return [...prev, incomingComment];
+    // Clients never subscribe to the internal comment feed.
+    const topic = projectId ? `/topic/project/${projectId}/comments` : null;
+    const live = topic && ['OWNER', 'MEMBER'].includes(role);
+    if (live) {
+      wsService.subscribe(topic, (incoming) => {
+        if (incoming.taskId !== taskId) return;
+        setComments((prev) => (prev.some((c) => c.id === incoming.id) ? prev : [...prev, incoming]));
       });
-    });
-  };
-
-  const fetchComments = async () => {
-    try {
-      const res = await api.get(`/tasks/${task.id}/comments`);
-      setComments(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
     }
-  };
+    return () => {
+      cancelled = true;
+      if (live) wsService.unsubscribe(topic);
+    };
+  }, [taskId, projectId, role]);
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -60,7 +52,7 @@ export default function TaskCommentDrawer({ task, onClose }) {
       });
       setNewComment('');
     } catch (err) {
-      alert('Failed to post comment');
+      toast(err.response?.data?.message || 'Could not post the comment.', 'error');
     } finally {
       setSending(false);
     }

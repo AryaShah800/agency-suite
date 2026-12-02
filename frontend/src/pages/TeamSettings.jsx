@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { UserPlus, Users, UserX, X } from 'lucide-react';
 import api from '../services/api';
+import { useFeedback } from '../components/ui';
 
 export default function TeamSettings() {
+  const { confirm } = useFeedback();
   const [team, setTeam] = useState({ members: [], invitations: [] });
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('MEMBER');
@@ -21,7 +23,7 @@ export default function TeamSettings() {
     finally { setBusy(false); }
   };
   const deactivate = async (member) => {
-    if (!window.confirm(`Deactivate ${member.name}? They will lose access immediately.`)) return;
+    if (!(await confirm({ title: `Deactivate ${member.name}?`, message: 'They lose access immediately. Their logged time and comments stay.', confirmLabel: 'Deactivate', danger: true }))) return;
     setError(''); setMessage('');
     try { await api.post(`/agency/team/members/${member.id}/deactivate`); setMessage(`${member.name} was deactivated.`); await refresh(); }
     catch (err) { setError(err.response?.data?.message || 'Could not deactivate this account.'); }

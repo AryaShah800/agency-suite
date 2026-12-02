@@ -23,6 +23,7 @@ import ProposalSectionEditor from '../components/ProposalSectionEditor';
 import { formatMarkdownToHtml, sanitizeHtml } from '../utils/formatUtils';
 import { calculateCommercials } from '../utils/taxMath';
 import { buildAiContractRequest } from '../utils/aiRequest';
+import { useFeedback } from '../components/ui';
 
 const defaultAgencySettings = {
   state: 'Maharashtra',
@@ -39,6 +40,7 @@ Limitation of Liability: The agency's liability is capped at the total amount pa
 };
 
 export default function AiGenerator() {
+  const { toast } = useFeedback();
   const { user } = useAuth();
 
   const [formData, setFormData] = useState({
@@ -506,7 +508,7 @@ export default function AiGenerator() {
       });
       setPublishLink(`${window.location.origin}/portal/share/${res.data.shareToken}`);
     } catch (err) {
-      alert("Failed to publish proposal: " + (err.response?.data?.error || err.message));
+      toast(`Could not publish the proposal: ${err.response?.data?.message || err.response?.data?.error || err.message}`, 'error');
     } finally {
       setPublishLoading(false);
     }
@@ -1038,7 +1040,7 @@ export default function AiGenerator() {
                         className="bg-paper border border-border text-ink text-xs px-2 py-1 rounded w-48 outline-none"
                       />
                       <button
-                        onClick={() => { navigator.clipboard.writeText(publishLink); alert('Copied!'); }}
+                        onClick={() => navigator.clipboard.writeText(publishLink).then(() => toast('Link copied.'), () => toast('Copy is unavailable in this browser.', 'error'))}
                         className="px-2 py-1 bg-brass text-white text-xs rounded hover:bg-brass-dark"
                       >
                         Copy
