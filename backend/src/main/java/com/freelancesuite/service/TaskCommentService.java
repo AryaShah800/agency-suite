@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.dto.TaskCommentDto;
 import com.freelancesuite.entity.AppUser;
 import com.freelancesuite.entity.Task;
@@ -61,7 +62,8 @@ public class TaskCommentService {
         TaskCommentDto dto = mapToDto(comment);
 
         // Broadcast comment over WebSocket
-        messagingTemplate.convertAndSend("/topic/project/" + task.getProject().getId() + "/comments", dto);
+        String topic = "/topic/project/" + task.getProject().getId() + "/comments";
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(topic, dto));
 
         return dto;
     }

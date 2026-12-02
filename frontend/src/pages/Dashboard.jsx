@@ -83,11 +83,11 @@ export default function Dashboard() {
       if (!isClient) {
         const [clientsRes, auditRes] = await Promise.all([
           api.get('/clients'),
-          api.get('/audit-events'),
+          api.get('/audit-events', { params: { size: 6 } }),
         ]);
         clientsCount = clientsRes.data.length;
         setAllClients(clientsRes.data);
-        setAuditEvents(auditRes.data.slice(0, 6));
+        setAuditEvents(auditRes.data.items);
       }
 
       const totalRevenue = invoicesRes.data

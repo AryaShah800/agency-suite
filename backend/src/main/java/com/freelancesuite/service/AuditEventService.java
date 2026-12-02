@@ -1,6 +1,8 @@
 package com.freelancesuite.service;
 
 import com.freelancesuite.dto.AuditEventDto;
+import com.freelancesuite.dto.PageResponse;
+import org.springframework.data.domain.PageRequest;
 import com.freelancesuite.entity.Agency;
 import com.freelancesuite.entity.AuditEvent;
 import com.freelancesuite.repository.AgencyRepository;
@@ -25,9 +27,9 @@ public class AuditEventService {
     }
 
     @Transactional(readOnly = true)
-    public List<AuditEventDto> getAuditFeedForAgency(Long agencyId) {
-        return auditEventRepository.findByAgencyIdOrderByTimestampDesc(agencyId)
-                .stream().map(this::mapToDto).collect(Collectors.toList());
+    public PageResponse<AuditEventDto> getAuditFeedForAgency(Long agencyId, int page, Integer size) {
+        return PageResponse.of(auditEventRepository.findByAgencyIdOrderByTimestampDescIdDesc(agencyId,
+                PageRequest.of(Math.max(0, page), PageResponse.clampSize(size))), this::mapToDto);
     }
 
     /**

@@ -20,7 +20,7 @@ const data = {
   '/tasks': [{ id: 1, projectId: 1, status: 'DONE', title: 'T' }],
   '/invoices': [{ id: 1, status: 'PAID', totalAmount: 12345 }],
   '/clients': [{ id: 1, companyName: 'Acme Corp', email: 'a@acme.test', dealStage: 'LEAD' }],
-  '/audit-events': [{ id: 1, actor: 'owner', timestamp: '2026-01-01T10:00:00', details: 'Did a thing' }],
+  '/audit-events': { items: [{ id: 1, actor: 'owner', timestamp: '2026-01-01T10:00:00', details: 'Did a thing' }], page: 0, size: 6, totalElements: 1, hasNext: false },
 };
 
 const renderPage = (ui) => render(<MemoryRouter>{ui}</MemoryRouter>);

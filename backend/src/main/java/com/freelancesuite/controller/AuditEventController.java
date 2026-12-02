@@ -1,6 +1,8 @@
 package com.freelancesuite.controller;
 
 import com.freelancesuite.dto.AuditEventDto;
+import com.freelancesuite.dto.PageResponse;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.freelancesuite.security.UserPrincipal;
 import com.freelancesuite.service.AuditEventService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +26,8 @@ public class AuditEventController {
     }
 
     @GetMapping
-    public ResponseEntity<List<AuditEventDto>> getAuditFeed(@AuthenticationPrincipal UserPrincipal userPrincipal) {
-        return ResponseEntity.ok(auditEventService.getAuditFeedForAgency(userPrincipal.getAgencyId()));
+    public ResponseEntity<PageResponse<AuditEventDto>> getAuditFeed(@AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(auditEventService.getAuditFeedForAgency(userPrincipal.getAgencyId(), page, size));
     }
 }

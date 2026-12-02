@@ -270,7 +270,8 @@ public class ProposalConversionService {
                 depositSubtotal, project.getClient().getAgency(), project.getClient());
         Invoice invoice = Invoice.builder()
                 .project(project)
-                .invoiceNumber("INV-DEP-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase())
+                // One deposit per converted project, so the project id makes the number unique by construction.
+                .invoiceNumber("INV-DEP-" + LocalDate.now().getYear() + "-" + project.getId())
                 .subtotal(depositSubtotal)
                 .cgst(tax.cgst())
                 .sgst(tax.sgst())

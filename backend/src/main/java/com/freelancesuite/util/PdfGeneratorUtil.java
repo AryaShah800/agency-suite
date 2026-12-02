@@ -169,16 +169,9 @@ public class PdfGeneratorUtil {
 
             if (proposal.getDocumentHtml() != null && !proposal.getDocumentHtml().isBlank()) {
                 document.add(new Paragraph("Agreed proposal content", boldFont));
-                String plainProposal = proposal.getDocumentHtml()
-                        .replaceAll("(?is)<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>", " ")
-                        .replaceAll("(?s)<[^>]+>", " ")
-                        .replace("&nbsp;", " ")
-                        .replace("&amp;", "&")
-                        .replace("&lt;", "<")
-                        .replace("&gt;", ">")
-                        .replace("&quot;", "\"")
-                        .replaceAll("\\s+", " ")
-                        .trim();
+                // Jsoup parses the stored HTML (drops script/style, decodes every entity)
+                // instead of guessing at tags with regular expressions.
+                String plainProposal = org.jsoup.Jsoup.parse(proposal.getDocumentHtml()).text();
                 document.add(new Paragraph(plainProposal, regularFont));
                 document.add(Chunk.NEWLINE);
             }

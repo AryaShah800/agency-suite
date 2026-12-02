@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.dto.TaskDto;
 import com.freelancesuite.entity.AppUser;
 import com.freelancesuite.entity.Project;
@@ -111,7 +112,9 @@ public class TaskService {
         task = taskRepository.save(task);
         TaskDto result = mapToDto(task);
 
-        messagingTemplate.convertAndSend("/topic/project/" + project.getId(), result);
+        String topic = "/topic/project/" + project.getId();
+
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(topic, result));
 
         return result;
     }
@@ -151,7 +154,9 @@ public class TaskService {
         task = taskRepository.save(task);
         TaskDto result = mapToDto(task);
 
-        messagingTemplate.convertAndSend("/topic/project/" + task.getProject().getId(), result);
+        String topic = "/topic/project/" + task.getProject().getId();
+
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(topic, result));
 
         return result;
     }
@@ -173,7 +178,8 @@ public class TaskService {
         if (dto.getStatus() != null) task.setStatus(dto.getStatus());
         task = taskRepository.save(task);
         TaskDto result = mapToDto(task);
-        messagingTemplate.convertAndSend("/topic/project/" + task.getProject().getId(), result);
+        String topic = "/topic/project/" + task.getProject().getId();
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(topic, result));
         return result;
     }
 
@@ -202,7 +208,9 @@ public class TaskService {
 
         taskRepository.delete(task);
 
-        messagingTemplate.convertAndSend("/topic/project/" + projectId, "DELETE:" + id);
+        String topic = "/topic/project/" + projectId;
+
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(topic, "DELETE:" + id));
     }
 
     private TaskDto mapToDto(Task task) {
