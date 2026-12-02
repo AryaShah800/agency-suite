@@ -241,7 +241,6 @@ public class ProposalConversionService {
                         .totalAmount(total)
                         .status(InvoiceStatus.SENT)
                         .dueDate(dueDate)
-                        .isRecurring(false)
                         .build();
                 InvoiceLineItem item = InvoiceLineItem.builder()
                         .description(label)
@@ -279,7 +278,6 @@ public class ProposalConversionService {
                 .totalAmount(tax.totalAmount())
                 .status(InvoiceStatus.SENT)
                 .dueDate(LocalDate.now().plusDays(7))
-                .isRecurring(false)
                 .build();
         InvoiceLineItem item = InvoiceLineItem.builder()
                 .description("50% Project Kickoff Deposit Invoice for " + project.getTitle())

@@ -45,8 +45,6 @@ public class Invoice {
     @Column(nullable = false)
     private LocalDate dueDate;
 
-    private Boolean isRecurring = false;
-
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InvoiceLineItem> lineItems = new ArrayList<>();
 
@@ -54,7 +52,7 @@ public class Invoice {
 
     public Invoice() {}
 
-    public Invoice(Long id, Project project, String invoiceNumber, BigDecimal subtotal, BigDecimal cgst, BigDecimal sgst, BigDecimal igst, BigDecimal totalAmount, InvoiceStatus status, LocalDate dueDate, Boolean isRecurring, List<InvoiceLineItem> lineItems, LocalDateTime createdAt) {
+    public Invoice(Long id, Project project, String invoiceNumber, BigDecimal subtotal, BigDecimal cgst, BigDecimal sgst, BigDecimal igst, BigDecimal totalAmount, InvoiceStatus status, LocalDate dueDate, List<InvoiceLineItem> lineItems, LocalDateTime createdAt) {
         this.id = id;
         this.project = project;
         this.invoiceNumber = invoiceNumber;
@@ -65,7 +63,6 @@ public class Invoice {
         this.totalAmount = totalAmount;
         this.status = status != null ? status : InvoiceStatus.DRAFT;
         this.dueDate = dueDate;
-        this.isRecurring = isRecurring != null ? isRecurring : false;
         this.lineItems = lineItems != null ? lineItems : new ArrayList<>();
         this.createdAt = createdAt;
     }
@@ -90,7 +87,6 @@ public class Invoice {
         private BigDecimal totalAmount;
         private InvoiceStatus status = InvoiceStatus.DRAFT;
         private LocalDate dueDate;
-        private Boolean isRecurring = false;
         private List<InvoiceLineItem> lineItems = new ArrayList<>();
         private LocalDateTime createdAt;
 
@@ -104,12 +100,11 @@ public class Invoice {
         public InvoiceBuilder totalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; return this; }
         public InvoiceBuilder status(InvoiceStatus status) { this.status = status; return this; }
         public InvoiceBuilder dueDate(LocalDate dueDate) { this.dueDate = dueDate; return this; }
-        public InvoiceBuilder isRecurring(Boolean isRecurring) { this.isRecurring = isRecurring; return this; }
         public InvoiceBuilder lineItems(List<InvoiceLineItem> lineItems) { this.lineItems = lineItems; return this; }
         public InvoiceBuilder createdAt(LocalDateTime createdAt) { this.createdAt = createdAt; return this; }
 
         public Invoice build() {
-            return new Invoice(id, project, invoiceNumber, subtotal, cgst, sgst, igst, totalAmount, status, dueDate, isRecurring, lineItems, createdAt);
+            return new Invoice(id, project, invoiceNumber, subtotal, cgst, sgst, igst, totalAmount, status, dueDate, lineItems, createdAt);
         }
     }
 
@@ -133,8 +128,6 @@ public class Invoice {
     public void setStatus(InvoiceStatus status) { this.status = status; }
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
-    public Boolean getIsRecurring() { return isRecurring; }
-    public void setIsRecurring(Boolean isRecurring) { this.isRecurring = isRecurring; }
     public List<InvoiceLineItem> getLineItems() { return lineItems; }
     public void setLineItems(List<InvoiceLineItem> lineItems) { this.lineItems = lineItems; }
     public LocalDateTime getCreatedAt() { return createdAt; }

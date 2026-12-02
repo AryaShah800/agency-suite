@@ -219,6 +219,22 @@ flowchart LR
   acceptance hash includes the proposal content, signer name, contact email,
   and timestamp. A PDF record is generated at acceptance time.
 
+- **Roles**: each role sees only its own areas. `ApiWorkflowIntegrationTest.eachRoleReachesOnlyItsOwnAreas`
+  checks this table against the real API, and the live task feeds over STOMP follow the same rules.
+
+  | Role | Clients & proposals | Projects & tasks | Invoices | Team, settings, audit log |
+  |---|---|---|---|---|
+  | OWNER | ✓ | ✓ | ✓ | ✓ |
+  | ADMIN (sales) | ✓ | — | — | — |
+  | MEMBER (staff) | — | assigned work only | — | — |
+  | CLIENT | — | own projects, client-visible tasks | own invoices, pay | — |
+- **Money**: amounts and hourly rates are `NUMERIC`/`BigDecimal`. One rule, in `LaborCost`, turns
+  logged minutes into rupees for profitability, logged value and invoices. Owners set each member's
+  hourly rate on the Team page, and time from a member with no rate is never invoiced at a guessed rate.
+- **Rate limits**: the public portal (20/min per IP) and sign-up (10/hour per IP) use
+  `FixedWindowRateLimiter`, which stores each window's start time, so a steady client gets a fresh
+  window instead of being locked out for good.
+
 ## Launch scope and limitations
 
 Review these product limitations before selling or onboarding an agency:
@@ -226,6 +242,11 @@ Review these product limitations before selling or onboarding an agency:
   content-bound SHA-256 audit hash. It does not verify signer identity or
   provide a legally certified signature workflow. Do not market it as a
   legally binding e-signature service without jurisdiction-specific review.
+- The SPA keeps its JWT in `localStorage`. The API and SPA live on different sites (Render and
+  Vercel), so `HttpOnly` cookies would need `SameSite=None` plus CSRF protection. Instead,
+  `frontend/vercel.json` sends a Content-Security-Policy that allows scripts only from this
+  site, Razorpay and the optional Sentry/Plausible hosts, so injected inline scripts cannot run,
+  and all proposal HTML is sanitised before rendering.
 - Single-database, single-region; no queueing/retry layer for the Gemini or
   Razorpay API calls beyond what the HTTP client itself does.
 

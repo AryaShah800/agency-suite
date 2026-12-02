@@ -195,7 +195,7 @@ public class DemoWorkspaceSeeder implements CommandLineRunner {
                             .withHour(10).withMinute(0).withSecond(0).withNano(0);
                     timeEntries.save(TimeEntry.builder().task(task).user(who).startTime(start).endTime(start.plusMinutes(mins))
                             .durationMinutes(mins).isBilled(status == TaskStatus.DONE).build());
-                    labour = labour.add(BigDecimal.valueOf(mins / 60.0 * who.getHourlyRate()));
+                    labour = labour.add(com.freelancesuite.util.LaborCost.of(mins, who.getHourlyRate()));
                 }
             }
             if (t == 1 && status != TaskStatus.TODO) {
@@ -278,7 +278,7 @@ public class DemoWorkspaceSeeder implements CommandLineRunner {
     }
 
     private AppUser user(String name, String email, Role role, double rate, Agency agency, String hash) {
-        AppUser u = AppUser.builder().agency(agency).name(name).email(email).role(role).hourlyRate(rate).passwordHash(hash).build();
+        AppUser u = AppUser.builder().agency(agency).name(name).email(email).role(role).hourlyRate(java.math.BigDecimal.valueOf(rate)).passwordHash(hash).build();
         u.setEmailVerified(true);
         return users.save(u);
     }

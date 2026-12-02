@@ -28,7 +28,6 @@ public class InvoiceDto {
 
     private InvoiceStatus status;
     private LocalDate dueDate;
-    private Boolean isRecurring;
 
     @Valid
     @NotEmpty(message = "At least one line item is required")
@@ -37,7 +36,7 @@ public class InvoiceDto {
 
     public InvoiceDto() {}
 
-    public InvoiceDto(Long id, Long projectId, String projectTitle, String clientName, String invoiceNumber, BigDecimal subtotal, BigDecimal cgst, BigDecimal sgst, BigDecimal igst, BigDecimal totalAmount, InvoiceStatus status, LocalDate dueDate, Boolean isRecurring, List<InvoiceLineItemDto> lineItems, LocalDateTime createdAt) {
+    public InvoiceDto(Long id, Long projectId, String projectTitle, String clientName, String invoiceNumber, BigDecimal subtotal, BigDecimal cgst, BigDecimal sgst, BigDecimal igst, BigDecimal totalAmount, InvoiceStatus status, LocalDate dueDate, List<InvoiceLineItemDto> lineItems, LocalDateTime createdAt) {
         this.id = id;
         this.projectId = projectId;
         this.projectTitle = projectTitle;
@@ -50,7 +49,6 @@ public class InvoiceDto {
         this.totalAmount = totalAmount;
         this.status = status;
         this.dueDate = dueDate;
-        this.isRecurring = isRecurring;
         this.lineItems = lineItems;
         this.createdAt = createdAt;
     }
@@ -70,7 +68,6 @@ public class InvoiceDto {
         private BigDecimal totalAmount;
         private InvoiceStatus status;
         private LocalDate dueDate;
-        private Boolean isRecurring;
         private List<InvoiceLineItemDto> lineItems;
         private LocalDateTime createdAt;
 
@@ -86,12 +83,11 @@ public class InvoiceDto {
         public InvoiceDtoBuilder totalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; return this; }
         public InvoiceDtoBuilder status(InvoiceStatus status) { this.status = status; return this; }
         public InvoiceDtoBuilder dueDate(LocalDate dueDate) { this.dueDate = dueDate; return this; }
-        public InvoiceDtoBuilder isRecurring(Boolean isRecurring) { this.isRecurring = isRecurring; return this; }
         public InvoiceDtoBuilder lineItems(List<InvoiceLineItemDto> lineItems) { this.lineItems = lineItems; return this; }
         public InvoiceDtoBuilder createdAt(LocalDateTime createdAt) { this.createdAt = createdAt; return this; }
 
         public InvoiceDto build() {
-            return new InvoiceDto(id, projectId, projectTitle, clientName, invoiceNumber, subtotal, cgst, sgst, igst, totalAmount, status, dueDate, isRecurring, lineItems, createdAt);
+            return new InvoiceDto(id, projectId, projectTitle, clientName, invoiceNumber, subtotal, cgst, sgst, igst, totalAmount, status, dueDate, lineItems, createdAt);
         }
     }
 
@@ -119,8 +115,6 @@ public class InvoiceDto {
     public void setStatus(InvoiceStatus status) { this.status = status; }
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
-    public Boolean getIsRecurring() { return isRecurring; }
-    public void setIsRecurring(Boolean isRecurring) { this.isRecurring = isRecurring; }
     public List<InvoiceLineItemDto> getLineItems() { return lineItems; }
     public void setLineItems(List<InvoiceLineItemDto> lineItems) { this.lineItems = lineItems; }
     public LocalDateTime getCreatedAt() { return createdAt; }

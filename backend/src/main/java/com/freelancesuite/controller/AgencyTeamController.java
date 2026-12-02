@@ -1,5 +1,6 @@
 package com.freelancesuite.controller;
 
+import com.freelancesuite.dto.HourlyRateRequest;
 import com.freelancesuite.dto.InviteMemberRequest;
 import com.freelancesuite.dto.TeamOverviewDto;
 import com.freelancesuite.security.UserPrincipal;
@@ -37,6 +38,13 @@ public class AgencyTeamController {
     public ResponseEntity<Void> revokeInvitation(@PathVariable Long id,
                                                   @AuthenticationPrincipal UserPrincipal owner) {
         accountLifecycleService.revokeInvitation(id, owner);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/members/{id}/hourly-rate")
+    public ResponseEntity<Void> updateHourlyRate(@PathVariable Long id, @Valid @RequestBody HourlyRateRequest request,
+                                                 @AuthenticationPrincipal UserPrincipal owner) {
+        accountLifecycleService.updateHourlyRate(id, request.hourlyRate(), owner);
         return ResponseEntity.noContent().build();
     }
 

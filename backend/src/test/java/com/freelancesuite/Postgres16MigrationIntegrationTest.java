@@ -32,8 +32,8 @@ class Postgres16MigrationIntegrationTest {
                 () -> "This CI migration test must run against PostgreSQL 16; connected to " + serverVersion);
         flyway.validate();
         assertTrue(flyway.info().current() != null
-                        && "4".equals(flyway.info().current().getVersion().getVersion()),
-                "Flyway V4 must be applied to the clean PostgreSQL 16 database.");
+                        && "5".equals(flyway.info().current().getVersion().getVersion()),
+                "Flyway V5 must be applied to the clean PostgreSQL 16 database.");
         assertTableExists("agencies");
         assertTableExists("app_users");
         assertTableExists("proposals");
@@ -41,6 +41,15 @@ class Postgres16MigrationIntegrationTest {
         assertTableAbsent("contracts");
         assertTableAbsent("signature_events");
         assertColumnExists("proposals", "client_email");
+        String rateType = jdbcTemplate.queryForObject(
+                "SELECT data_type || '(' || numeric_precision || ',' || numeric_scale || ')' "
+                        + "FROM information_schema.columns WHERE table_schema = current_schema() "
+                        + "AND table_name = 'app_users' AND column_name = 'hourly_rate'", String.class);
+        assertTrue("numeric(10,2)".equals(rateType), () -> "hourly_rate must be exact money, was " + rateType);
+        Integer recurringColumns = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() "
+                        + "AND table_name = 'invoices' AND column_name = 'is_recurring'", Integer.class);
+        assertTrue(recurringColumns != null && recurringColumns == 0, "V5 should drop invoices.is_recurring");
         String invitationRoleConstraint = jdbcTemplate.queryForObject(
                 "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
                         + "WHERE conrelid = 'agency_invitations'::regclass "
@@ -56,7 +65,7 @@ class Postgres16MigrationIntegrationTest {
                         + "WHERE table_schema = current_schema() AND table_name = ?",
                 Integer.class,
                 tableName);
-        assertTrue(count != null && count == 0, "V4 should have dropped table " + tableName);
+        assertTrue(count != null && count == 0, "Migrations should have dropped table " + tableName);
     }
 
     private void assertTableExists(String tableName) {

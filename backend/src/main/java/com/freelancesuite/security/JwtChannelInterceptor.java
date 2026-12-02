@@ -102,8 +102,10 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 
         // Both feeds include tasks hidden from clients, including their comment
         // content. Even the project's own client cannot safely join these feeds.
+        // ADMIN is the sales role (clients and proposals) and cannot read tasks over
+        // REST either, so it is kept out of the live task feeds too.
         Role role = userPrincipal.getRole();
-        if (role != Role.OWNER && role != Role.ADMIN && role != Role.MEMBER) {
+        if (role != Role.OWNER && role != Role.MEMBER) {
             throw new AccessDeniedException("This live feed is available to internal users only");
         }
 

@@ -106,7 +106,7 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private AppUser user(String name, String email, Role role, double rate, Agency agency, String password) {
-        AppUser user = AppUser.builder().agency(agency).name(name).email(email).role(role).hourlyRate(rate).passwordHash(password).build();
+        AppUser user = AppUser.builder().agency(agency).name(name).email(email).role(role).hourlyRate(java.math.BigDecimal.valueOf(rate)).passwordHash(password).build();
         user.setEmailVerified(true);
         return users.save(user);
     }

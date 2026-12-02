@@ -7,13 +7,13 @@ public class UserDto {
     private String name;
     private String email;
     private Role role;
-    private Double hourlyRate;
+    private java.math.BigDecimal hourlyRate;
     private Long agencyId;
     private String agencyName;
 
     public UserDto() {}
 
-    public UserDto(Long id, String name, String email, Role role, Double hourlyRate, Long agencyId) {
+    public UserDto(Long id, String name, String email, Role role, java.math.BigDecimal hourlyRate, Long agencyId) {
         this.id = id;
         this.name = name;
         this.email = email;
@@ -29,7 +29,7 @@ public class UserDto {
         private String name;
         private String email;
         private Role role;
-        private Double hourlyRate;
+        private java.math.BigDecimal hourlyRate;
         private Long agencyId;
         private String agencyName;
 
@@ -37,7 +37,7 @@ public class UserDto {
         public UserDtoBuilder name(String name) { this.name = name; return this; }
         public UserDtoBuilder email(String email) { this.email = email; return this; }
         public UserDtoBuilder role(Role role) { this.role = role; return this; }
-        public UserDtoBuilder hourlyRate(Double hourlyRate) { this.hourlyRate = hourlyRate; return this; }
+        public UserDtoBuilder hourlyRate(java.math.BigDecimal hourlyRate) { this.hourlyRate = hourlyRate; return this; }
         public UserDtoBuilder agencyId(Long agencyId) { this.agencyId = agencyId; return this; }
         public UserDtoBuilder agencyName(String agencyName) { this.agencyName = agencyName; return this; }
 
@@ -56,8 +56,8 @@ public class UserDto {
     public void setEmail(String email) { this.email = email; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
-    public Double getHourlyRate() { return hourlyRate; }
-    public void setHourlyRate(Double hourlyRate) { this.hourlyRate = hourlyRate; }
+    public java.math.BigDecimal getHourlyRate() { return hourlyRate; }
+    public void setHourlyRate(java.math.BigDecimal hourlyRate) { this.hourlyRate = hourlyRate; }
     public Long getAgencyId() { return agencyId; }
     public void setAgencyId(Long agencyId) { this.agencyId = agencyId; }
     public String getAgencyName() { return agencyName; }

@@ -357,6 +357,62 @@ class ApiWorkflowIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** Mirrors the role table in README.md: one row per role, one column per area. */
+    @Test
+    void eachRoleReachesOnlyItsOwnAreas() throws Exception {
+        Account owner = registerAgency("RoleMatrix");
+        Agency agency = userRepository.findById(owner.userId()).orElseThrow().getAgency();
+        Account admin = createAgencyUser(agency, Role.ADMIN, "matrix-admin");
+        Account staff = createAgencyUser(agency, Role.MEMBER, "matrix-staff");
+        Account client = createAgencyUser(agency, Role.CLIENT, "matrix-client");
+
+        String[] paths = {"/api/v1/clients", "/api/v1/proposals", "/api/v1/projects", "/api/v1/tasks",
+                "/api/v1/invoices", "/api/v1/audit-events", "/api/v1/agency/team"};
+        Map<Account, int[]> expected = new LinkedHashMap<>();
+        expected.put(owner, new int[] {200, 200, 200, 200, 200, 200, 200});
+        expected.put(admin, new int[] {200, 200, 403, 403, 403, 403, 403});
+        expected.put(staff, new int[] {403, 403, 200, 200, 403, 403, 403});
+        expected.put(client, new int[] {403, 403, 200, 200, 200, 403, 403});
+
+        for (Map.Entry<Account, int[]> row : expected.entrySet()) {
+            for (int i = 0; i < paths.length; i++) {
+                int status = mockMvc.perform(get(paths[i]).header("Authorization", row.getKey().bearer()))
+                        .andReturn().getResponse().getStatus();
+                assertEquals(row.getValue()[i], status, row.getKey().email() + " GET " + paths[i]);
+            }
+        }
+    }
+
+    @Test
+    void ownerSetsTeamHourlyRatesAndOthersCannot() throws Exception {
+        Account owner = registerAgency("RateOwner");
+        Agency agency = userRepository.findById(owner.userId()).orElseThrow().getAgency();
+        Account staff = createAgencyUser(agency, Role.MEMBER, "rate-staff");
+        Account outsider = registerAgency("RateOutsider");
+
+        mockMvc.perform(put("/api/v1/agency/team/members/{id}/hourly-rate", staff.userId())
+                        .header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("hourlyRate", 1250.5))))
+                .andExpect(status().isNoContent());
+        assertEquals(0, new java.math.BigDecimal("1250.50")
+                .compareTo(userRepository.findById(staff.userId()).orElseThrow().getHourlyRate()));
+        mockMvc.perform(get("/api/v1/agency/team").header("Authorization", owner.bearer()))
+                .andExpect(jsonPath("$.members[?(@.id == " + staff.userId() + ")].hourlyRate").value(1250.5));
+
+        mockMvc.perform(put("/api/v1/agency/team/members/{id}/hourly-rate", staff.userId())
+                        .header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("hourlyRate", -1))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/agency/team/members/{id}/hourly-rate", staff.userId())
+                        .header("Authorization", staff.bearer()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("hourlyRate", 9999))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/agency/team/members/{id}/hourly-rate", staff.userId())
+                        .header("Authorization", outsider.bearer()).contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("hourlyRate", 9999))))
+                .andExpect(status().isForbidden());
+    }
+
     private Account registerAgency(String label) throws Exception {
         String id = UUID.randomUUID().toString().substring(0, 8);
         String email = label.toLowerCase() + "-" + id + "@example.test";

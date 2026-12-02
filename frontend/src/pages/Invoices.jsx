@@ -38,7 +38,6 @@ export default function Invoices() {
   const [newInvoice, setNewInvoice] = useState({
     projectId: '',
     dueDate: '',
-    isRecurring: false,
     lineItems: [{ description: 'Web Development Services', quantity: 1, unitPrice: 50000 }],
   });
 
@@ -458,18 +457,6 @@ export default function Invoices() {
                     onChange={(e) => setNewInvoice({ ...newInvoice, dueDate: e.target.value })}
                     className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
                   />
-                </div>
-                <div className="flex items-center gap-2 pt-6">
-                  <input
-                    type="checkbox"
-                    id="recurring"
-                    checked={newInvoice.isRecurring}
-                    onChange={(e) => setNewInvoice({ ...newInvoice, isRecurring: e.target.checked })}
-                    className="rounded bg-paper border-border text-brass focus:ring-brass"
-                  />
-                  <label htmlFor="recurring" className="text-ink font-semibold">
-                    Monthly Recurring
-                  </label>
                 </div>
               </div>
 

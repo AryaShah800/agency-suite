@@ -2,6 +2,7 @@ package com.freelancesuite.entity;
 
 import com.freelancesuite.entity.enums.Role;
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -29,7 +30,8 @@ public class AppUser {
     @Column(nullable = false)
     private Role role;
 
-    private Double hourlyRate = 0.0;
+    @Column(precision = 10, scale = 2)
+    private BigDecimal hourlyRate = BigDecimal.ZERO;
 
     @Column(nullable = false)
     private boolean emailVerified = false;
@@ -44,14 +46,14 @@ public class AppUser {
 
     public AppUser() {}
 
-    public AppUser(Long id, Agency agency, String name, String email, String passwordHash, Role role, Double hourlyRate, LocalDateTime createdAt) {
+    public AppUser(Long id, Agency agency, String name, String email, String passwordHash, Role role, BigDecimal hourlyRate, LocalDateTime createdAt) {
         this.id = id;
         this.agency = agency;
         this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
-        this.hourlyRate = hourlyRate != null ? hourlyRate : 0.0;
+        this.hourlyRate = hourlyRate != null ? hourlyRate : BigDecimal.ZERO;
         this.createdAt = createdAt;
     }
 
@@ -71,7 +73,7 @@ public class AppUser {
         private String email;
         private String passwordHash;
         private Role role;
-        private Double hourlyRate = 0.0;
+        private BigDecimal hourlyRate = BigDecimal.ZERO;
         private LocalDateTime createdAt;
 
         public AppUserBuilder id(Long id) { this.id = id; return this; }
@@ -80,7 +82,7 @@ public class AppUser {
         public AppUserBuilder email(String email) { this.email = email; return this; }
         public AppUserBuilder passwordHash(String passwordHash) { this.passwordHash = passwordHash; return this; }
         public AppUserBuilder role(Role role) { this.role = role; return this; }
-        public AppUserBuilder hourlyRate(Double hourlyRate) { this.hourlyRate = hourlyRate; return this; }
+        public AppUserBuilder hourlyRate(BigDecimal hourlyRate) { this.hourlyRate = hourlyRate; return this; }
         public AppUserBuilder createdAt(LocalDateTime createdAt) { this.createdAt = createdAt; return this; }
 
         public AppUser build() {
@@ -100,8 +102,8 @@ public class AppUser {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
-    public Double getHourlyRate() { return hourlyRate; }
-    public void setHourlyRate(Double hourlyRate) { this.hourlyRate = hourlyRate; }
+    public BigDecimal getHourlyRate() { return hourlyRate; }
+    public void setHourlyRate(BigDecimal hourlyRate) { this.hourlyRate = hourlyRate; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public boolean isEmailVerified() { return emailVerified; }

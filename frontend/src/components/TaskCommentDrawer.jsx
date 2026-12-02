@@ -25,7 +25,7 @@ export default function TaskCommentDrawer({ task, onClose }) {
   }, [task, user?.role]);
 
   const subscribeToLiveComments = () => {
-    if (!task || !task.projectId || !['OWNER', 'ADMIN', 'MEMBER'].includes(user?.role)) return;
+    if (!task || !task.projectId || !['OWNER', 'MEMBER'].includes(user?.role)) return;
     const topic = `/topic/project/${task.projectId}/comments`;
     wsService.subscribe(topic, (incomingComment) => {
       if (incomingComment.taskId !== task.id) return;

@@ -43,7 +43,7 @@ class JwtChannelInterceptorTest {
     };
 
     @ParameterizedTest
-    @EnumSource(value = Role.class, names = {"OWNER", "ADMIN", "MEMBER"})
+    @EnumSource(value = Role.class, names = {"OWNER", "MEMBER"})
     void internalUsersCanSubscribeToBothFeedsInTheirAgency(Role role) {
         when(projectRepository.findByIdAndAgencyId(42L, 1L)).thenReturn(Optional.of(new Project()));
 
@@ -70,8 +70,18 @@ class JwtChannelInterceptorTest {
                 () -> interceptSubscribe("/topic/project/42", principal(Role.CLIENT, 1L)));
     }
 
+    @org.junit.jupiter.api.Test
+    void salesAdminsCannotSubscribeToTaskFeeds() {
+        when(projectRepository.findByIdAndAgencyId(42L, 1L)).thenReturn(Optional.of(new Project()));
+
+        assertThrows(AccessDeniedException.class,
+                () -> interceptSubscribe("/topic/project/42", principal(Role.ADMIN, 1L)));
+        assertThrows(AccessDeniedException.class,
+                () -> interceptSubscribe("/topic/project/42/comments", principal(Role.ADMIN, 1L)));
+    }
+
     @ParameterizedTest
-    @EnumSource(value = Role.class, names = {"OWNER", "ADMIN", "MEMBER"})
+    @EnumSource(value = Role.class, names = {"OWNER", "MEMBER"})
     void otherAgencyUsersCannotSubscribeToEitherFeed(Role role) {
         when(projectRepository.findByIdAndAgencyId(42L, 2L)).thenReturn(Optional.empty());
 
