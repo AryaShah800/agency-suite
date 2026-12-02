@@ -19,7 +19,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
 
     List<Project> findByClientId(Long clientId);
 
-    @Query("SELECT DISTINCT t.project FROM Task t WHERE t.assignedTo.id = :userId AND t.project.client.agency.id = :agencyId")
+    @EntityGraph(attributePaths = {"teamMembers", "client"})
+    @Query("SELECT p FROM Project p WHERE p.client.agency.id = :agencyId AND EXISTS "
+            + "(SELECT 1 FROM Task t WHERE t.project = p AND t.assignedTo.id = :userId)")
     List<Project> findAssignedProjectsByAgencyAndUser(@Param("agencyId") Long agencyId, @Param("userId") Long userId);
 
     @Query("SELECT p FROM Project p WHERE p.id = :id AND p.client.agency.id = :agencyId")

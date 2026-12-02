@@ -95,16 +95,16 @@ public class InvoiceService {
         }
 
         // Multi-State GST Tax Engine logic
-        TaxBreakdown tax = calculateMultiStateGst(subtotal, project);
+        GstCalculator.TaxBreakdown tax = calculateMultiStateGst(subtotal, project);
 
         Invoice invoice = Invoice.builder()
                 .project(project)
                 .invoiceNumber("INV-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
                 .subtotal(subtotal)
-                .cgst(tax.cgst)
-                .sgst(tax.sgst)
-                .igst(tax.igst)
-                .totalAmount(tax.totalAmount)
+                .cgst(tax.cgst())
+                .sgst(tax.sgst())
+                .igst(tax.igst())
+                .totalAmount(tax.totalAmount())
                 .status(InvoiceStatus.DRAFT)
                 .dueDate(dto.getDueDate() != null ? dto.getDueDate() : LocalDate.now().plusDays(14))
                 .build();
@@ -152,16 +152,16 @@ public class InvoiceService {
         }
 
         // Multi-State GST Tax Engine logic
-        TaxBreakdown tax = calculateMultiStateGst(subtotal, project);
+        GstCalculator.TaxBreakdown tax = calculateMultiStateGst(subtotal, project);
 
         Invoice invoice = Invoice.builder()
                 .project(project)
                 .invoiceNumber("INV-TIME-" + LocalDate.now().getYear() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
                 .subtotal(subtotal)
-                .cgst(tax.cgst)
-                .sgst(tax.sgst)
-                .igst(tax.igst)
-                .totalAmount(tax.totalAmount)
+                .cgst(tax.cgst())
+                .sgst(tax.sgst())
+                .igst(tax.igst())
+                .totalAmount(tax.totalAmount())
                 .status(InvoiceStatus.DRAFT)
                 .dueDate(LocalDate.now().plusDays(14))
                 .build();
@@ -244,24 +244,9 @@ public class InvoiceService {
         return invoice;
     }
 
-    private TaxBreakdown calculateMultiStateGst(BigDecimal subtotal, Project project) {
+    private GstCalculator.TaxBreakdown calculateMultiStateGst(BigDecimal subtotal, Project project) {
         Client client = project.getClient();
-        GstCalculator.TaxBreakdown tax = GstCalculator.calculate(subtotal, client.getAgency(), client);
-        return new TaxBreakdown(tax.cgst(), tax.sgst(), tax.igst(), tax.totalAmount());
-    }
-
-    private static class TaxBreakdown {
-        final BigDecimal cgst;
-        final BigDecimal sgst;
-        final BigDecimal igst;
-        final BigDecimal totalAmount;
-
-        TaxBreakdown(BigDecimal cgst, BigDecimal sgst, BigDecimal igst, BigDecimal totalAmount) {
-            this.cgst = cgst;
-            this.sgst = sgst;
-            this.igst = igst;
-            this.totalAmount = totalAmount;
-        }
+        return GstCalculator.calculate(subtotal, client.getAgency(), client);
     }
 
     private InvoiceDto mapToDto(Invoice invoice) {

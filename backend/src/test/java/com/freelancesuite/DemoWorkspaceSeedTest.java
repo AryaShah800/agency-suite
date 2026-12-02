@@ -38,6 +38,8 @@ class DemoWorkspaceSeedTest {
         bearer = "Bearer " + json.readTree(body).get("token").asText();
     }
 
+    private static final class PageResponseLimits { static final int MAX = com.freelancesuite.dto.PageResponse.MAX_SIZE; }
+
     private JsonNode fetch(String path) throws Exception {
         String body = mockMvc.perform(get(path).header("Authorization", bearer))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -99,7 +101,11 @@ class DemoWorkspaceSeedTest {
 
     @Test
     void activityFeedAndTasksArePopulated() throws Exception {
-        assertTrue(fetch("/api/v1/audit-events").size() >= 6);
+        JsonNode feed = fetch("/api/v1/audit-events?size=6");
+        assertEquals(6, feed.get("items").size());
+        assertEquals(6, feed.get("size").asInt());
+        assertTrue(feed.get("totalElements").asLong() >= 6);
+        assertEquals(PageResponseLimits.MAX, fetch("/api/v1/audit-events?size=5000").get("size").asInt());
         JsonNode tasks = fetch("/api/v1/tasks");
         Set<String> columns = new HashSet<>();
         tasks.forEach(t -> columns.add(t.get("status").asText()));

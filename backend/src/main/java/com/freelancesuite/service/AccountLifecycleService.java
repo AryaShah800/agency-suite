@@ -1,5 +1,6 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.util.FixedWindowRateLimiter;
 import com.freelancesuite.dto.*;
 import com.freelancesuite.entity.*;
@@ -266,7 +267,11 @@ public class AccountLifecycleService {
         String rawToken = newOpaqueToken();
         actionTokenRepository.save(new AccountActionToken(issuanceUser, Sha256Util.hexDigest(rawToken), purpose,
                 expiresAt, now));
-        emailDelivery.sendAccountLink(issuanceUser.getEmail(), subject, message, emailDelivery.link(path, rawToken));
+        String to = issuanceUser.getEmail();
+        String url = emailDelivery.link(path, rawToken);
+        // Send after commit: the row lock above must not be held while Resend responds.
+        // If delivery fails the caller still gets 503, and the user can ask for a new link.
+        AfterCommit.run(() -> emailDelivery.sendAccountLink(to, subject, message, url));
     }
 
     private AccountActionToken requireActionToken(String rawToken, AccountTokenPurpose purpose) {

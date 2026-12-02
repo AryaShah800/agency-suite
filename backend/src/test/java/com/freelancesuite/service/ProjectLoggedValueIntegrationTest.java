@@ -97,7 +97,7 @@ class ProjectLoggedValueIntegrationTest {
         assertEquals(new BigDecimal("181.68"), logged.getLoggedValue());
         ProjectDto empty = projects.stream().filter(p -> p.getId().equals(emptyProject.getId())).findFirst().orElseThrow();
         assertEquals(new BigDecimal("0.00"), empty.getLoggedValue());
-        verify(timeEntryRepo, times(1)).sumLoggedValueByProjectIds(eq(agency.getId()), anyCollection());
+        verify(timeEntryRepo, times(1)).sumLoggedMinutesByProjectAndRate(eq(agency.getId()), anyCollection());
         assertEquals(new BigDecimal("181.68"), projectService.getProjectById(project.getId(),
                 principal(Role.OWNER, owner.getEmail())).getLoggedValue());
     }
@@ -132,10 +132,10 @@ class ProjectLoggedValueIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> projectService.getProjectById(unrelatedProject.getId(), viewer));
 
         // Verify the aggregate query's own agency predicate, even with a foreign project ID supplied.
-        List<Object[]> rows = timeEntryRepo.sumLoggedValueByProjectIds(agency.getId(),
+        List<Object[]> rows = timeEntryRepo.sumLoggedMinutesByProjectAndRate(agency.getId(),
                 List.of(project.getId(), otherProject.getId()));
-        assertEquals(1, rows.size());
-        assertEquals(project.getId(), rows.getFirst()[0]);
+        assertEquals(3, rows.size(), "one row per hourly rate: 120, 100.5 and no rate");
+        rows.forEach(row -> assertEquals(project.getId(), row[0]));
     }
 
     private AppUser user(Agency userAgency, Double rate) {

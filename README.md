@@ -231,6 +231,10 @@ flowchart LR
 - **Money**: amounts and hourly rates are `NUMERIC`/`BigDecimal`. One rule, in `LaborCost`, turns
   logged minutes into rupees for profitability, logged value and invoices. Owners set each member's
   hourly rate on the Team page, and time from a member with no rate is never invoiced at a guessed rate.
+- **Side effects after commit**: live task/comment broadcasts and account emails go through
+  `AfterCommit`, so clients never see a change that rolled back, and no row lock is held while
+  the email provider responds.
+- **Paging**: the audit log is paged (`?page=&size=`, max 100 per request, `PageResponse`).
 - **Rate limits**: the public portal (20/min per IP) and sign-up (10/hour per IP) use
   `FixedWindowRateLimiter`, which stores each window's start time, so a steady client gets a fresh
   window instead of being locked out for good.

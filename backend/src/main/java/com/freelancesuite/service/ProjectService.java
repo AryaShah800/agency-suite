@@ -158,9 +158,12 @@ public class ProjectService {
             return Map.of();
         }
         List<Long> projectIds = projects.stream().map(Project::getId).collect(Collectors.toList());
-        return timeEntryRepository.sumLoggedValueByProjectIds(agencyId, projectIds).stream()
-                .collect(Collectors.toMap(row -> (Long) row[0], row ->
-                        BigDecimal.valueOf(((Number) row[1]).doubleValue()).setScale(2, RoundingMode.HALF_UP)));
+        Map<Long, BigDecimal> totals = new java.util.HashMap<>();
+        for (Object[] row : timeEntryRepository.sumLoggedMinutesByProjectAndRate(agencyId, projectIds)) {
+            BigDecimal cost = com.freelancesuite.util.LaborCost.of(((Number) row[2]).intValue(), (BigDecimal) row[1]);
+            totals.merge((Long) row[0], cost, BigDecimal::add);
+        }
+        return totals;
     }
 
     private ProjectDto mapToDto(Project project, Role viewerRole, BigDecimal loggedValue) {
