@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -47,7 +49,7 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskDto> getTasksByProject(Long projectId, UserPrincipal userPrincipal) {
         Project project = projectRepository.findByIdAndAgencyId(projectId, userPrincipal.getAgencyId())
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         boolean isClient = userPrincipal != null && userPrincipal.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_CLIENT"));
@@ -86,13 +88,13 @@ public class TaskService {
     @Transactional
     public TaskDto createTask(TaskDto dto, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(dto.getProjectId(), agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         AppUser assignee = null;
         if (dto.getAssignedToId() != null) {
             assignee = userRepository.findById(dto.getAssignedToId())
                     .filter(user -> user.getAgency().getId().equals(agencyId))
-                    .orElseThrow(() -> new IllegalArgumentException("Assignee not found in this agency"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Assignee not found in this agency"));
         }
 
         Task task = Task.builder()
@@ -119,10 +121,10 @@ public class TaskService {
     @Transactional
     public TaskDto updateTask(Long id, TaskDto dto, Long agencyId) {
         Task task = taskRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
 
         if (!task.getProject().getClient().getAgency().getId().equals(agencyId)) {
-            throw new IllegalArgumentException("Unauthorized task access");
+            throw new ResourceNotFoundException("Task not found");
         }
 
         task.setTitle(dto.getTitle());
@@ -142,7 +144,7 @@ public class TaskService {
         if (dto.getAssignedToId() != null) {
             AppUser assignee = userRepository.findById(dto.getAssignedToId())
                     .filter(user -> user.getAgency().getId().equals(agencyId))
-                    .orElseThrow(() -> new IllegalArgumentException("Assignee not found in this agency"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Assignee not found in this agency"));
             task.setAssignedTo(assignee);
         } else {
             task.setAssignedTo(null);
@@ -167,7 +169,7 @@ public class TaskService {
             throw new org.springframework.security.access.AccessDeniedException("You cannot update this task.");
         }
         Task task = taskRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
         if (!task.getProject().getClient().getAgency().getId().equals(userPrincipal.getAgencyId())
                 || task.getAssignedTo() == null || !task.getAssignedTo().getId().equals(userPrincipal.getId())) {
             throw new org.springframework.security.access.AccessDeniedException("This task is not assigned to you.");
@@ -183,10 +185,10 @@ public class TaskService {
     @Transactional
     public void deleteTask(Long id, Long agencyId) {
         Task task = taskRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
 
         if (!task.getProject().getClient().getAgency().getId().equals(agencyId)) {
-            throw new IllegalArgumentException("Unauthorized task access");
+            throw new ResourceNotFoundException("Task not found");
         }
 
         Long projectId = task.getProject().getId();

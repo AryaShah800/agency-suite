@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import com.freelancesuite.dto.ExpenseDto;
 import com.freelancesuite.entity.Expense;
 import com.freelancesuite.entity.Project;
@@ -43,7 +45,7 @@ public class ExpenseService {
     @Transactional
     public ExpenseDto createExpense(Long projectId, ExpenseDto dto, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(projectId, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         Expense expense = Expense.builder()
                 .project(project)
@@ -59,7 +61,7 @@ public class ExpenseService {
     @Transactional(readOnly = true)
     public Map<String, Object> calculateProjectProfitability(Long projectId, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(projectId, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         BigDecimal revenue = project.getBudget() != null ? project.getBudget() : BigDecimal.ZERO;
         List<Expense> expenses = expenseRepository.findByProjectId(projectId);

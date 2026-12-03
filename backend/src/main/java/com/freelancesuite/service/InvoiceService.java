@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -70,7 +72,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceDto createInvoice(InvoiceDto dto, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(dto.getProjectId(), agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         List<InvoiceLineItem> lineItems = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;
@@ -118,7 +120,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceDto generateFromUnbilledTime(Long projectId, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(projectId, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         List<TimeEntry> unbilled = timeEntryRepository.findUnbilledTimeEntriesByProject(projectId);
         if (unbilled.isEmpty()) {
@@ -182,7 +184,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceDto updateInvoiceStatus(Long id, InvoiceStatus status, Long agencyId) {
         Invoice invoice = invoiceRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
 
         if (!invoice.getProject().getClient().getAgency().getId().equals(agencyId)) {
             throw new org.springframework.security.access.AccessDeniedException("You cannot update this invoice");
@@ -229,7 +231,7 @@ public class InvoiceService {
 
     private Invoice requireAccessibleInvoice(Long id, UserPrincipal userPrincipal) {
         Invoice invoice = invoiceRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         if (!invoice.getProject().getClient().getAgency().getId().equals(userPrincipal.getAgencyId())) {
             throw new org.springframework.security.access.AccessDeniedException("You cannot access this invoice");
         }

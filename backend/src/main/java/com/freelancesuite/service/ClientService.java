@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -43,14 +45,14 @@ public class ClientService {
 
     public ClientDto getClientById(Long id, Long agencyId) {
         Client client = clientRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Client not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found"));
         return mapToDto(client);
     }
 
     @Transactional
     public ClientDto createClient(ClientDto dto, Long agencyId) {
         Agency agency = agencyRepository.findById(agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Agency not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Agency not found"));
 
         Client client = Client.builder()
                 .agency(agency)
@@ -69,7 +71,7 @@ public class ClientService {
     @Transactional
     public ClientDto updateClient(Long id, ClientDto dto, Long agencyId) {
         Client client = clientRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Client not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found"));
 
         client.setCompanyName(dto.getCompanyName());
         client.setContactPerson(dto.getContactPerson());
@@ -86,7 +88,7 @@ public class ClientService {
     @Transactional
     public ClientDto updateDealStage(Long id, DealStage dealStage, Long agencyId) {
         Client client = clientRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Client not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found"));
 
         client.setDealStage(dealStage);
         return mapToDto(clientRepository.save(client));
@@ -95,7 +97,7 @@ public class ClientService {
     @Transactional
     public void deleteClient(Long id, Long agencyId) {
         Client client = clientRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Client not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found"));
 
         long projectCount = projectRepository.countByClientId(id);
         if (projectCount > 0) {

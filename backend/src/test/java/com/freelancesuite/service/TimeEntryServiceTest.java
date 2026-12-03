@@ -110,4 +110,69 @@ class TimeEntryServiceTest {
         verify(taskRepository, times(1)).save(task);
         verify(timeEntryRepository, times(1)).save(entry);
     }
+
+    // Offline sessions: replayed with the times the browser captured, validated against the server clock.
+    private static final java.time.Instant NOW = java.time.Instant.parse("2026-12-03T10:00:00Z");
+
+    private void fixClock() {
+        service.clock = java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC);
+        when(taskRepository.findById(42L)).thenReturn(Optional.of(task));
+        when(userRepository.findById(3L)).thenReturn(Optional.of(entry.getUser()));
+        when(timeEntryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    @Test
+    void offlineSessionKeepsTheBrowserTimesAndAddsHours() {
+        fixClock();
+        var req = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L,
+                NOW.minus(Duration.ofMinutes(95)), NOW.minus(Duration.ofMinutes(5)));
+
+        TimeEntryDto dto = service.recordOfflineSession(req, principal);
+
+        assertEquals(90, dto.getDurationMinutes());
+        assertEquals(LocalDateTime.parse("2026-12-03T08:25:00"), dto.getStartTime());
+        assertEquals(3.5, task.getActualHours());
+    }
+
+    @Test
+    void offlineSessionRejectsOverlapWithLoggedTime() {
+        fixClock();
+        when(timeEntryRepository.existsOverlapping(eq(3L), any(), any())).thenReturn(true);
+        var req = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L,
+                NOW.minus(Duration.ofMinutes(60)), NOW.minus(Duration.ofMinutes(10)));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.recordOfflineSession(req, principal));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals(2.0, task.getActualHours());
+        verify(timeEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void offlineSessionRejectsFutureStaleBackwardsAndOverlongSessions() {
+        fixClock();
+        var future = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L, NOW, NOW.plus(Duration.ofMinutes(30)));
+        var stale = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L,
+                NOW.minus(Duration.ofDays(8)), NOW.minus(Duration.ofDays(8)).plus(Duration.ofHours(1)));
+        var backwards = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L, NOW.minus(Duration.ofMinutes(5)),
+                NOW.minus(Duration.ofMinutes(10)));
+        var overlong = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L, NOW.minus(Duration.ofHours(13)), NOW);
+
+        for (var req : List.of(future, stale, backwards, overlong)) {
+            assertThrows(IllegalArgumentException.class, () -> service.recordOfflineSession(req, principal));
+        }
+        verify(timeEntryRepository, never()).save(any());
+    }
+
+    @Test
+    void offlineSessionOnAnotherAgencysTaskLooksMissing() {
+        fixClock();
+        UserPrincipal other = new UserPrincipal(3L, "Admin", "admin@example.test", "", 99L, Role.ADMIN, List.of());
+        var req = new com.freelancesuite.dto.OfflineTimeSessionRequest(42L,
+                NOW.minus(Duration.ofMinutes(60)), NOW.minus(Duration.ofMinutes(10)));
+
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class,
+                () -> service.recordOfflineSession(req, other));
+    }
 }

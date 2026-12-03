@@ -352,7 +352,7 @@ class ApiWorkflowIntegrationTest {
 
         mockMvc.perform(post("/api/v1/time-entries/start").param("taskId", Long.toString(taskId))
                         .header("Authorization", intruder.bearer()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
     }
 
     @Test

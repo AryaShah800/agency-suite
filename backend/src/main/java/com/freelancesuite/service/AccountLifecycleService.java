@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.util.FixedWindowRateLimiter;
 import com.freelancesuite.dto.*;
@@ -227,7 +229,7 @@ public class AccountLifecycleService {
     @Transactional
     public void revokeInvitation(Long invitationId, UserPrincipal owner) {
         AgencyInvitation invitation = invitationRepository.findById(invitationId)
-                .orElseThrow(() -> new IllegalArgumentException("Invitation not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found."));
         if (!invitation.getAgency().getId().equals(owner.getAgencyId())) throw new AccessDeniedException("Invitation belongs to another agency.");
         if (invitation.getAcceptedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Invitation has already been accepted.");
         invitation.setRevokedAt(LocalDateTime.now());
@@ -236,7 +238,7 @@ public class AccountLifecycleService {
     /** Sets the rate used for profitability and for invoices built from logged time. */
     @Transactional
     public void updateHourlyRate(Long memberId, java.math.BigDecimal hourlyRate, UserPrincipal owner) {
-        AppUser user = userRepository.findById(memberId).orElseThrow(() -> new IllegalArgumentException("Team member not found."));
+        AppUser user = userRepository.findById(memberId).orElseThrow(() -> new ResourceNotFoundException("Team member not found."));
         if (!user.getAgency().getId().equals(owner.getAgencyId()) || user.getRole() == Role.CLIENT) {
             throw new AccessDeniedException("Only this agency's own team accounts have an hourly rate.");
         }
@@ -247,7 +249,7 @@ public class AccountLifecycleService {
     @Transactional
     public void deactivateMember(Long memberId, UserPrincipal owner) {
         if (memberId.equals(owner.getId())) throw new IllegalArgumentException("You cannot deactivate your own owner account.");
-        AppUser user = userRepository.findById(memberId).orElseThrow(() -> new IllegalArgumentException("Team member not found."));
+        AppUser user = userRepository.findById(memberId).orElseThrow(() -> new ResourceNotFoundException("Team member not found."));
         if (!user.getAgency().getId().equals(owner.getAgencyId()) || user.getRole() == Role.OWNER || user.getRole() == Role.CLIENT) {
             throw new AccessDeniedException("Only this agency's Admin and Staff accounts can be deactivated here.");
         }
@@ -259,7 +261,7 @@ public class AccountLifecycleService {
     private void issueActionToken(AppUser user, AccountTokenPurpose purpose, LocalDateTime expiresAt,
                                   String path, String subject, String message) {
         AppUser issuanceUser = userRepository.findByIdForUpdate(user.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Account not found."));
+                .orElseThrow(() -> new ResourceNotFoundException("Account not found."));
         LocalDateTime now = LocalDateTime.now();
         boolean recentlyIssued = actionTokenRepository
                 .findFirstByUser_IdAndPurposeAndUsedAtIsNullOrderByCreatedAtDesc(issuanceUser.getId(), purpose)

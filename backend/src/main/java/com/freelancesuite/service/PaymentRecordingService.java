@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import com.freelancesuite.entity.Invoice;
 import com.freelancesuite.entity.Payment;
 import com.freelancesuite.entity.enums.InvoiceStatus;
@@ -34,7 +36,7 @@ public class PaymentRecordingService {
                 .build());
         // Re-read the invoice inside this transaction instead of merging the detached copy.
         Invoice managedInvoice = invoiceRepository.findById(invoice.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         managedInvoice.setStatus(InvoiceStatus.PAID);
         return payment;
     }

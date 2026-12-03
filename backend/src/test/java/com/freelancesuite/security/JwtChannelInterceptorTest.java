@@ -4,6 +4,7 @@ import com.freelancesuite.entity.Client;
 import com.freelancesuite.entity.Project;
 import com.freelancesuite.entity.enums.Role;
 import com.freelancesuite.repository.ProjectRepository;
+import com.freelancesuite.repository.TaskRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -29,7 +30,8 @@ import static org.mockito.Mockito.when;
 class JwtChannelInterceptorTest {
 
     private final ProjectRepository projectRepository = mock(ProjectRepository.class);
-    private final JwtChannelInterceptor interceptor = new JwtChannelInterceptor(null, null, projectRepository);
+    private final TaskRepository taskRepository = mock(TaskRepository.class);
+    private final JwtChannelInterceptor interceptor = new JwtChannelInterceptor(null, null, projectRepository, taskRepository);
     private final MessageChannel channel = new MessageChannel() {
         @Override
         public boolean send(Message<?> message) {
@@ -46,6 +48,7 @@ class JwtChannelInterceptorTest {
     @EnumSource(value = Role.class, names = {"OWNER", "MEMBER"})
     void internalUsersCanSubscribeToBothFeedsInTheirAgency(Role role) {
         when(projectRepository.findByIdAndAgencyId(42L, 1L)).thenReturn(Optional.of(new Project()));
+        when(taskRepository.existsByProjectIdAndAssignedToId(42L, 7L)).thenReturn(true);
 
         assertDoesNotThrow(() -> interceptSubscribe("/topic/project/42", principal(role, 1L)));
         assertDoesNotThrow(() -> interceptSubscribe("/topic/project/42/comments", principal(role, 1L)));
@@ -62,6 +65,25 @@ class JwtChannelInterceptorTest {
 
         assertThrows(AccessDeniedException.class,
                 () -> interceptSubscribe("/topic/project/42/comments", principal(Role.CLIENT, 1L)));
+    }
+
+    @Test
+    void staffCannotSubscribeToProjectsWithNoTaskAssignedToThem() {
+        when(projectRepository.findByIdAndAgencyId(42L, 1L)).thenReturn(Optional.of(new Project()));
+        when(taskRepository.existsByProjectIdAndAssignedToId(42L, 7L)).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class,
+                () -> interceptSubscribe("/topic/project/42", principal(Role.MEMBER, 1L)));
+        assertThrows(AccessDeniedException.class,
+                () -> interceptSubscribe("/topic/project/42/comments", principal(Role.MEMBER, 1L)));
+    }
+
+    @Test
+    void ownersDoNotNeedAnAssignedTask() {
+        when(projectRepository.findByIdAndAgencyId(42L, 1L)).thenReturn(Optional.of(new Project()));
+        when(taskRepository.existsByProjectIdAndAssignedToId(42L, 7L)).thenReturn(false);
+
+        assertDoesNotThrow(() -> interceptSubscribe("/topic/project/42", principal(Role.OWNER, 1L)));
     }
 
     @Test
