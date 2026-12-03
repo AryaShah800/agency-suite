@@ -117,7 +117,14 @@ export default function Tasks() {
   const elapsed = useElapsed(activeTimer?.startTime);
 
   const fetchActiveTimer = useCallback(async () => {
-    if (!navigator.onLine || isClient) return;
+    if (isClient) return;
+    // An offline session still running (for example after a reload) is the active timer.
+    const open = readQueue().find((item) => item.type === 'SESSION' && !item.endedAt);
+    if (open) {
+      setActiveTimer({ id: 'offline', taskId: open.taskId, taskTitle: open.taskTitle, startTime: open.startedAt });
+      return;
+    }
+    if (!navigator.onLine) return;
     try {
       const res = await api.get('/time-entries/active');
       setActiveTimer(res.data || null);
@@ -145,17 +152,24 @@ export default function Tasks() {
       setIsOffline(false);
       const pending = readQueue();
       if (pending.length === 0) return;
+      // Completed offline sessions go up with the times the browser recorded. A session still running
+      // stays queued until it is stopped, so its minutes are not lost.
+      const keep = [];
+      let failed = 0;
       for (const item of pending) {
+        if (item.type !== 'SESSION' || !item.endedAt) { keep.push(item); continue; }
         try {
-          if (item.type === 'START') await api.post(`/time-entries/start?taskId=${item.taskId}`);
-          else if (item.type === 'STOP') await api.post(`/time-entries/${item.entryId}/stop`);
+          await api.post('/time-entries/offline-sessions', { taskId: item.taskId, startedAt: item.startedAt, endedAt: item.endedAt });
         } catch (err) {
-          console.error('Failed to sync offline item', err);
+          failed += 1;
+          console.error('Failed to sync offline session', err);
         }
       }
-      localStorage.removeItem(QUEUE_KEY);
-      setQueue([]);
-      fetchActiveTimer();
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(keep));
+      setQueue(keep);
+      if (failed) toast(`${failed} offline ${failed === 1 ? 'session' : 'sessions'} could not be synced.`, 'error');
+      else if (pending.length > keep.length) toast('Offline time synced.');
+      if (keep.length === 0) fetchActiveTimer();
       reload();
     };
     const goOffline = () => setIsOffline(true);
@@ -165,7 +179,7 @@ export default function Tasks() {
       window.removeEventListener('online', replay);
       window.removeEventListener('offline', goOffline);
     };
-  }, [fetchActiveTimer, reload]);
+  }, [fetchActiveTimer, reload, toast]);
 
   // Live updates: subscribe to every project on screen, including empty ones.
   const projectIds = [...new Set([...tasks.map((t) => t.projectId), ...projects.map((p) => p.id)].filter((id) => id != null))]
@@ -177,16 +191,25 @@ export default function Tasks() {
     return () => topics.forEach((topic) => wsService.unsubscribe(topic));
   }, [projectIds, role, reload]);
 
-  const enqueue = (item) => {
-    const next = [...readQueue(), { ...item, timestamp: new Date().toISOString() }];
+  const writeQueue = (next) => {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
     setQueue(next);
   };
 
+  /** Closes the open offline session in the queue and returns the queue. */
+  const closeOfflineSession = (endedAt) => {
+    const next = readQueue().map((item) => (item.type === 'SESSION' && !item.endedAt ? { ...item, endedAt } : item));
+    writeQueue(next);
+    return next;
+  };
+
   const handleStartTimer = async (task) => {
     if (!navigator.onLine) {
-      enqueue({ type: 'START', taskId: task.id });
-      setActiveTimer({ id: 'temp', taskId: task.id, taskTitle: task.title, startTime: new Date().toISOString() });
+      const now = new Date().toISOString();
+      if (activeTimer?.id === 'offline') closeOfflineSession(now);
+      // A timer started online cannot be stopped at the right time while offline; it is left running.
+      writeQueue([...readQueue(), { type: 'SESSION', taskId: task.id, taskTitle: task.title, startedAt: now }]);
+      setActiveTimer({ id: 'offline', taskId: task.id, taskTitle: task.title, startTime: now });
       return;
     }
     try {
@@ -199,9 +222,25 @@ export default function Tasks() {
 
   const handleStopTimer = async () => {
     if (!activeTimer) return;
-    if (!navigator.onLine) {
-      enqueue({ type: 'STOP', entryId: activeTimer.id });
+    if (activeTimer.id === 'offline') {
+      const endedAt = new Date().toISOString();
+      const session = readQueue().find((item) => item.type === 'SESSION' && !item.endedAt);
+      closeOfflineSession(endedAt);
       setActiveTimer(null);
+      if (navigator.onLine && session) {
+        try {
+          await api.post('/time-entries/offline-sessions', { taskId: session.taskId, startedAt: session.startedAt, endedAt });
+          writeQueue(readQueue().filter((item) => !(item.startedAt === session.startedAt && item.taskId === session.taskId)));
+          toast('Time logged.');
+          reload();
+        } catch (err) {
+          toast(err.response?.data?.message || 'Could not sync the offline session; it stays queued.', 'error');
+        }
+      }
+      return;
+    }
+    if (!navigator.onLine) {
+      toast('Reconnect to stop a timer that was started online.', 'error');
       return;
     }
     try {

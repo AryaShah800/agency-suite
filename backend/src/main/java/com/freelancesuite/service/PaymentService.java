@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.freelancesuite.client.RazorpayClient;
@@ -233,15 +235,15 @@ public class PaymentService {
 
     private Invoice requireClientInvoice(Long invoiceId, UserPrincipal userPrincipal) {
         Invoice invoice = invoiceRepository.findByIdWithProjectOwnership(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Invoice not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
 
         if (!invoice.getProject().getClient().getAgency().getId().equals(userPrincipal.getAgencyId())) {
-            throw new IllegalArgumentException("Unauthorized invoice access");
+            throw new ResourceNotFoundException("Invoice not found");
         }
 
         boolean isClient = userPrincipal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_CLIENT"));
         if (isClient && !invoice.getProject().getClient().getEmail().equalsIgnoreCase(userPrincipal.getEmail())) {
-            throw new IllegalArgumentException("Unauthorized invoice access");
+            throw new org.springframework.security.access.AccessDeniedException("Unauthorized invoice access");
         }
 
         return invoice;

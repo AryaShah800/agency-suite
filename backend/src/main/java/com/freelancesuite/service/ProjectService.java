@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -79,12 +81,12 @@ public class ProjectService {
     @Transactional(readOnly = true)
     public ProjectDto getProjectById(Long id, UserPrincipal userPrincipal) {
         Project project = projectRepository.findByIdAndAgencyId(id, userPrincipal.getAgencyId())
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
         
         boolean isClient = userPrincipal.getRole() == Role.CLIENT;
 
         if (isClient && !project.getClient().getEmail().equalsIgnoreCase(userPrincipal.getEmail())) {
-            throw new IllegalArgumentException("Unauthorized project access");
+            throw new org.springframework.security.access.AccessDeniedException("Unauthorized project access");
         }
         if (userPrincipal.getRole() == Role.MEMBER
                 && !taskRepository.existsByProjectIdAndAssignedToId(id, userPrincipal.getId())) {
@@ -97,7 +99,7 @@ public class ProjectService {
     @Transactional
     public ProjectDto createProject(ProjectDto dto, Long agencyId) {
         Client client = clientRepository.findByIdAndAgencyId(dto.getClientId(), agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Client not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Client not found"));
 
         Project project = Project.builder()
                 .client(client)
@@ -113,7 +115,7 @@ public class ProjectService {
     @Transactional
     public ProjectDto updateProject(Long id, ProjectDto dto, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         project.setTitle(dto.getTitle());
         project.setDescription(dto.getDescription());
@@ -126,7 +128,7 @@ public class ProjectService {
     @Transactional
     public void deleteProject(Long id, Long agencyId) {
         Project project = projectRepository.findByIdAndAgencyId(id, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found"));
 
         long taskCount = taskRepository.countByProjectId(id);
         if (taskCount > 0) {

@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Page;
@@ -40,7 +42,7 @@ public class ProposalService {
     @Transactional
     public Proposal publishProposal(PublishProposalRequest req, Long agencyId) {
         Agency agency = agencyRepository.findById(agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Agency not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Agency not found"));
         Client client = req.getClientId() == null ? null : clientRepository.findByIdAndAgencyId(req.getClientId(), agencyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Client not found."));
 
@@ -98,7 +100,7 @@ public class ProposalService {
     @Transactional
     public void revokeProposal(Long proposalId, Long agencyId) {
         Proposal proposal = proposalRepository.findByIdAndAgencyId(proposalId, agencyId)
-                .orElseThrow(() -> new IllegalArgumentException("Proposal not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Proposal not found"));
         if (proposal.isSigned()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A signed proposal cannot be revoked.");
         }

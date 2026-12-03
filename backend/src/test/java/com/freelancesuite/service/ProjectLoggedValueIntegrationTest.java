@@ -128,8 +128,8 @@ class ProjectLoggedValueIntegrationTest {
         assertEquals(2, logged.getTeamMembers().size());
         logged.getTeamMembers().forEach(member -> assertNull(member.getHourlyRate()));
         assertEquals(new BigDecimal("181.68"), projectService.getProjectById(project.getId(), viewer).getLoggedValue());
-        assertThrows(IllegalArgumentException.class, () -> projectService.getProjectById(otherProject.getId(), viewer));
-        assertThrows(IllegalArgumentException.class, () -> projectService.getProjectById(unrelatedProject.getId(), viewer));
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class, () -> projectService.getProjectById(otherProject.getId(), viewer));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> projectService.getProjectById(unrelatedProject.getId(), viewer));
 
         // Verify the aggregate query's own agency predicate, even with a foreign project ID supplied.
         List<Object[]> rows = timeEntryRepo.sumLoggedMinutesByProjectAndRate(agency.getId(),

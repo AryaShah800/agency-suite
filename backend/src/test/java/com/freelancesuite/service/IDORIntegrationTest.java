@@ -80,19 +80,19 @@ public class IDORIntegrationTest {
     @Test
     void testClientServiceIDOR() {
         UserPrincipal principalB = getPrincipal(userB);
-        assertThrows(IllegalArgumentException.class, () -> clientService.getClientById(clientA.getId(), principalB.getAgencyId()));
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class, () -> clientService.getClientById(clientA.getId(), principalB.getAgencyId()));
     }
 
     @Test
     void testProjectServiceIDOR() {
         UserPrincipal principalB = getPrincipal(userB);
-        assertThrows(IllegalArgumentException.class, () -> projectService.getProjectById(projectA.getId(), principalB));
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class, () -> projectService.getProjectById(projectA.getId(), principalB));
     }
 
     @Test
     void testTaskServiceIDOR() {
         UserPrincipal principalB = getPrincipal(userB);
-        assertThrows(IllegalArgumentException.class, () -> taskService.updateTask(taskA.getId(), new TaskDto(), principalB.getAgencyId()));
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class, () -> taskService.updateTask(taskA.getId(), new TaskDto(), principalB.getAgencyId()));
     }
 
     @Test
@@ -104,7 +104,7 @@ public class IDORIntegrationTest {
     @Test
     void testTimeEntryServiceIDOR() {
         UserPrincipal principalB = getPrincipal(userB);
-        assertThrows(AccessDeniedException.class, () -> timeEntryService.startTimer(taskA.getId(), principalB));
+        assertThrows(com.freelancesuite.exception.ResourceNotFoundException.class, () -> timeEntryService.startTimer(taskA.getId(), principalB));
     }
 
     @Test

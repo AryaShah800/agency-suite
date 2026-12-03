@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.dto.TaskCommentDto;
 import com.freelancesuite.entity.AppUser;
@@ -43,11 +45,11 @@ public class TaskCommentService {
     @Transactional
     public TaskCommentDto addComment(Long taskId, String content, UserPrincipal userPrincipal) {
         Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
         assertTaskAccess(task, userPrincipal);
 
         AppUser author = userRepository.findById(userPrincipal.getId())
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         // Stored as plain text: React escapes on render. Escaping here showed "&#39;" in the UI.
         String safeContent = content == null ? "" : content.trim();
@@ -82,7 +84,7 @@ public class TaskCommentService {
 
     private void assertTaskAccess(Long taskId, UserPrincipal userPrincipal) {
         Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found"));
         assertTaskAccess(task, userPrincipal);
     }
 

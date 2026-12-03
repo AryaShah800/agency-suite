@@ -1,5 +1,7 @@
 package com.freelancesuite.service;
 
+import com.freelancesuite.exception.ResourceNotFoundException;
+
 import com.freelancesuite.dto.AuthResponse;
 import com.freelancesuite.dto.LoginRequest;
 import com.freelancesuite.entity.AppUser;
@@ -101,7 +103,7 @@ public class AuthService {
         String token = tokenProvider.generateToken(authentication);
         UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
         AppUser user = userRepository.findById(userPrincipal.getId())
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         return AuthResponse.builder()
                 .token(token)

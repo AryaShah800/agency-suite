@@ -24,7 +24,7 @@ The [contract-drafting evaluation](docs/CONTRACT_EVALUATION.md) compares version
 
 ## Stack
 
-**Backend** — Java 21, Spring Boot 4, Spring Security (JWT, stateless), Spring
+**Backend** — Java 21, Spring Boot 4, Spring Security (JWT with server-side revocation), Spring
 Data JPA, PostgreSQL (H2 in-memory for local dev), STOMP over WebSocket
 (SockJS) for live comments, OpenPDF for invoice and proposal-acceptance PDFs.
 
@@ -205,9 +205,20 @@ flowchart LR
   API -- "PDF: invoices, acceptance record" --> Browser
 ```
 
-- **Auth**: stateless JWT, validated per-request by `JwtAuthenticationFilter`
-  and per-STOMP-frame by `JwtChannelInterceptor` (WebSocket subscriptions to
-  a project's comment stream are authorized against the caller's agency).
+- **Auth**: signed JWTs with no server session, but not purely stateless on
+  purpose. `JwtAuthenticationFilter` loads the user on each request (one
+  primary-key read) and rejects the token if the account is disabled or its
+  `tokenVersion` has changed, so logout-everywhere, password resets and
+  deactivation take effect immediately instead of when the token expires.
+  `JwtChannelInterceptor` does the same on STOMP CONNECT; subscriptions to a
+  project's task and comment feeds require the owner, or staff with a task
+  assigned on that project.
+- **Errors**: missing records, including other tenants' records, return 404
+  (`ResourceNotFoundException`); role and ownership failures return 403.
+- **Offline time tracking**: a timer run while offline is queued with the
+  browser's start and end times and saved through
+  `POST /api/v1/time-entries/offline-sessions`, which rejects future, stale
+  (over 7 days), over-12-hour and overlapping sessions.
 - **Multi-tenancy**: enforced at the service layer — every query that returns
   agency-owned data is scoped by the authenticated user's `agencyId`.
 - **Payments**: `PaymentService` verifies Razorpay's HMAC-SHA256 signature

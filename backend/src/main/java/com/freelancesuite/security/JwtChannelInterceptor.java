@@ -2,6 +2,7 @@ package com.freelancesuite.security;
 
 import com.freelancesuite.entity.enums.Role;
 import com.freelancesuite.repository.ProjectRepository;
+import com.freelancesuite.repository.TaskRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.Message;
@@ -39,14 +40,17 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     private final JwtTokenProvider tokenProvider;
     private final CustomUserDetailsService userDetailsService;
     private final ProjectRepository projectRepository;
+    private final TaskRepository taskRepository;
 
     @Autowired
     public JwtChannelInterceptor(JwtTokenProvider tokenProvider,
                                   CustomUserDetailsService userDetailsService,
-                                  ProjectRepository projectRepository) {
+                                  ProjectRepository projectRepository,
+                                  TaskRepository taskRepository) {
         this.tokenProvider = tokenProvider;
         this.userDetailsService = userDetailsService;
         this.projectRepository = projectRepository;
+        this.taskRepository = taskRepository;
     }
 
     @Override
@@ -117,6 +121,10 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         }
         if (projectRepository.findByIdAndAgencyId(projectId, userPrincipal.getAgencyId()).isEmpty()) {
             throw new AccessDeniedException("You cannot subscribe to this project's live feeds");
+        }
+        // Staff see only projects with a task assigned to them over REST; the live feeds follow the same rule.
+        if (role == Role.MEMBER && !taskRepository.existsByProjectIdAndAssignedToId(projectId, userPrincipal.getId())) {
+            throw new AccessDeniedException("You can only follow projects with work assigned to you");
         }
     }
 

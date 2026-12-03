@@ -17,6 +17,12 @@ public interface TimeEntryRepository extends JpaRepository<TimeEntry, Long> {
 
     Optional<TimeEntry> findByUserIdAndEndTimeIsNull(Long userId);
 
+    /** True when the user already has time logged (or a timer running) inside [start, end). */
+    @Query("SELECT COUNT(e) > 0 FROM TimeEntry e WHERE e.user.id = :userId AND e.startTime < :end "
+            + "AND (e.endTime IS NULL OR e.endTime > :start)")
+    boolean existsOverlapping(@Param("userId") Long userId, @Param("start") java.time.LocalDateTime start,
+                              @Param("end") java.time.LocalDateTime end);
+
     @Query("SELECT te FROM TimeEntry te WHERE te.task.project.id = :projectId AND (te.isBilled = false OR te.isBilled IS NULL) AND te.endTime IS NOT NULL")
     List<TimeEntry> findUnbilledTimeEntriesByProject(@Param("projectId") Long projectId);
 

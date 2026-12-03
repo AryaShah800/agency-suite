@@ -36,6 +36,13 @@ public class TimeEntryController {
         return ResponseEntity.ok(timeEntryService.startTimer(taskId, userPrincipal));
     }
 
+    @PostMapping("/offline-sessions")
+    public ResponseEntity<TimeEntryDto> recordOfflineSession(
+            @jakarta.validation.Valid @RequestBody com.freelancesuite.dto.OfflineTimeSessionRequest request,
+            @AuthenticationPrincipal UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(timeEntryService.recordOfflineSession(request, userPrincipal));
+    }
+
     @PostMapping("/{id}/stop")
     public ResponseEntity<TimeEntryDto> stopTimer(
             @PathVariable Long id,
