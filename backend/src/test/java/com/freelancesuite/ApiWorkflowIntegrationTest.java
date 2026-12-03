@@ -133,7 +133,9 @@ class ApiWorkflowIntegrationTest {
 
         mockMvc.perform(get("/api/v1/clients").header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].companyName").value("Workflow Client"));
+                .andExpect(jsonPath("$.items[0].companyName").value("Workflow Client"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false));
         mockMvc.perform(get("/api/v1/projects/{id}", projectId).header("Authorization", auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Website delivery"));
@@ -142,7 +144,7 @@ class ApiWorkflowIntegrationTest {
                 .andExpect(jsonPath("$[0].title").value("Implement landing page"));
         mockMvc.perform(get("/api/v1/tasks").header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].assignedToName").value("Workflow Owner"));
+                .andExpect(jsonPath("$.items[0].assignedToName").value("Workflow Owner"));
 
         mockMvc.perform(post("/api/v1/projects/{id}/expenses", projectId)
                         .header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
@@ -183,7 +185,8 @@ class ApiWorkflowIntegrationTest {
         long invoiceId = body(invoice).get("id").asLong();
         mockMvc.perform(get("/api/v1/invoices").header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].lineItems[0].description").value("Design"));
+                .andExpect(jsonPath("$.items[0].lineItems[0].description").value("Design"))
+                .andExpect(jsonPath("$.items[0].lineItems[0].sacCode").value("SAC_998314"));
         mockMvc.perform(get("/api/v1/invoices/{id}", invoiceId).header("Authorization", auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.projectTitle").value("Website delivery"));
@@ -207,7 +210,8 @@ class ApiWorkflowIntegrationTest {
         Account client = createAgencyUserWithEmail(owner, Role.CLIENT, clientEmail, "Invoice Client");
 
         mockMvc.perform(get("/api/v1/invoices").header("Authorization", client.bearer()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(0)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items", org.hamcrest.Matchers.hasSize(0)))
+                .andExpect(jsonPath("$.totalElements").value(0));
         mockMvc.perform(get("/api/v1/invoices/{id}", invoiceId).header("Authorization", client.bearer()))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/invoices/{id}/pdf", invoiceId).header("Authorization", client.bearer()))
@@ -223,8 +227,8 @@ class ApiWorkflowIntegrationTest {
                         .header("Authorization", owner.bearer()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SENT"));
         mockMvc.perform(get("/api/v1/invoices").header("Authorization", client.bearer()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
-                .andExpect(jsonPath("$[0].status").value("SENT"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.items[0].status").value("SENT"));
     }
 
     @Test
@@ -246,11 +250,11 @@ class ApiWorkflowIntegrationTest {
 
         mockMvc.perform(get("/api/v1/proposals").header("Authorization", owner.bearer()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)))
-                .andExpect(jsonPath("$[0].id").value(publishedBody.get("id").asLong()))
-                .andExpect(jsonPath("$[0].clientName").value("Northstar Studio"))
-                .andExpect(jsonPath("$[0].signed").value(false))
-                .andExpect(jsonPath("$[0].shareToken").value(publishedBody.get("shareToken").asText()));
+                .andExpect(jsonPath("$.items", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.items[0].id").value(publishedBody.get("id").asLong()))
+                .andExpect(jsonPath("$.items[0].clientName").value("Northstar Studio"))
+                .andExpect(jsonPath("$.items[0].signed").value(false))
+                .andExpect(jsonPath("$.items[0].shareToken").value(publishedBody.get("shareToken").asText()));
 
         mockMvc.perform(get("/api/v1/public/portal/{token}", publishedBody.get("shareToken").asText()))
                 .andExpect(status().isOk())
@@ -274,13 +278,13 @@ class ApiWorkflowIntegrationTest {
         Account admin = createAgencyUser(ownerUser.getAgency(), Role.ADMIN, "proposal-admin");
         mockMvc.perform(get("/api/v1/proposals").header("Authorization", admin.bearer()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(1)));
+                .andExpect(jsonPath("$.items", org.hamcrest.Matchers.hasSize(1)));
         mockMvc.perform(patch("/api/v1/proposals/{id}/revoke", publishedBody.get("id").asLong())
                         .header("Authorization", admin.bearer()))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/v1/proposals").header("Authorization", owner.bearer()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].revoked").value(true));
+                .andExpect(jsonPath("$.items[0].revoked").value(true));
 
         Account staff = createAgencyUser(ownerUser.getAgency(), Role.MEMBER, "proposal-staff");
         mockMvc.perform(get("/api/v1/proposals").header("Authorization", staff.bearer()))
@@ -289,7 +293,7 @@ class ApiWorkflowIntegrationTest {
         Account otherAgency = registerAgency("OtherProposalAgency");
         mockMvc.perform(get("/api/v1/proposals").header("Authorization", otherAgency.bearer()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", org.hamcrest.Matchers.hasSize(0)));
+                .andExpect(jsonPath("$.items", org.hamcrest.Matchers.hasSize(0)));
     }
 
     @Test

@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
 import { Sparkles, Building2, Check, PenTool, ShieldCheck, CreditCard, ArrowRight, FileText, CheckCircle2 } from 'lucide-react';
 import { sanitizeHtml } from '../utils/formatUtils';
+import { useFeedback } from '../components/ui';
 
 export default function PublicPortal() {
+  const { toast } = useFeedback();
   const { token } = useParams();
   const [proposal, setProposal] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -15,21 +17,7 @@ export default function PublicPortal() {
   const [converting, setConverting] = useState(false);
   const [conversionResult, setConversionResult] = useState(null);
 
-  useEffect(() => {
-    fetchPublicProposal();
-    loadRazorpayScript();
-  }, [token]);
-
-  const loadRazorpayScript = () => {
-    if (!document.getElementById('razorpay-sdk')) {
-      const script = document.createElement('script');
-      script.id = 'razorpay-sdk';
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      document.body.appendChild(script);
-    }
-  };
-
-  const fetchPublicProposal = async () => {
+  const fetchPublicProposal = useCallback(async () => {
     try {
       const baseURL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
       const res = await axios.get(`${baseURL}/public/portal/${token}`);
@@ -39,7 +27,17 @@ export default function PublicPortal() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
+
+  useEffect(() => {
+    fetchPublicProposal();
+    if (!document.getElementById('razorpay-sdk')) {
+      const script = document.createElement('script');
+      script.id = 'razorpay-sdk';
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      document.body.appendChild(script);
+    }
+  }, [fetchPublicProposal]);
 
   const handleSign = async (e) => {
     e.preventDefault();
@@ -49,7 +47,7 @@ export default function PublicPortal() {
       const res = await axios.post(`${baseURL}/public/portal/${token}/acceptance`, { signerName, signerEmail });
       setProposal(res.data);
     } catch (err) {
-      alert('Could not record proposal acceptance.');
+      toast('Could not record your acceptance. Try again.', 'error');
     } finally {
       setSigning(false);
     }
@@ -63,7 +61,7 @@ export default function PublicPortal() {
       setConversionResult(res.data);
       fetchPublicProposal();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to convert proposal to active project');
+      toast(err.response?.data?.message || 'Could not start the project from this proposal.', 'error');
     } finally {
       setConverting(false);
     }

@@ -1,43 +1,83 @@
 @import "tailwindcss";
-@config "../tailwind.config.js";
 
-:root {
-  --color-bg: #F7F4EE;
+/*
+ * Design tokens. Each @theme variable is both a CSS custom property and a utility
+ * (bg-brass, text-ink-muted, border-border, font-display ...).
+ * Contrast: brass on surface and white on brass are >= 4.5:1 (WCAG AA for body text);
+ * ink-faint is for placeholders and decoration only.
+ */
+@theme {
+  --color-paper: #F7F4EE;
   --color-surface: #FFFFFF;
   --color-ink: #1C1B19;
-  --color-ink-muted: #6B6862;
-  --color-ink-faint: #A39E93;
-  --color-brass: #B8860B;
-  --color-brass-soft: #E8D9B5;
-  --color-brass-dark: #8C6508;
+  --color-ink-muted: #625F59;
+  --color-ink-faint: #857E72;
+  --color-brass: #9A6F07;
+  --color-brass-soft: #EFE4C8;
+  --color-brass-dark: #7A5806;
   --color-forest: #1F4B43;
   --color-forest-soft: #DCE8E5;
   --color-rust: #A6432B;
-  --color-rust-soft: #F0DCD5;
+  --color-rust-soft: #F5E3DD;
   --color-border: #E4DFD3;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --shadow-card: 0 1px 2px rgb(28 27 25 / 0.04), 0 1px 1px rgb(28 27 25 / 0.03);
+  --shadow-lift: 0 2px 4px rgb(28 27 25 / 0.05), 0 8px 24px -8px rgb(28 27 25 / 0.12);
 }
 
 @layer base {
   body {
-    background-color: var(--color-bg);
+    background-color: var(--color-paper);
     color: var(--color-ink);
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  /* One visible, consistent keyboard focus style for every interactive element. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+  .tabular, td, .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-@layer utilities {
-  .ledger-panel {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-  }
-  .ledger-card {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    transition: all 0.2s ease-in-out;
-  }
-  .ledger-card:hover {
+@keyframes dialog-in {
+  from { opacity: 0; translate: 0 6px; scale: 0.98; }
+  to { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes toast-in {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@utility ledger-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+@utility ledger-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  transition-property: border-color, translate, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  &:hover {
     border-color: var(--color-brass);
-    transform: translateY(-1px);
+    translate: 0 -1px;
+    box-shadow: var(--shadow-lift);
   }
 }
 
@@ -67,7 +107,7 @@
 }
 .wysiwyg-editor strong, .wysiwyg-editor b {
   font-weight: 700;
-  color: #1C1B19;
+  color: var(--color-ink);
 }
 .wysiwyg-editor em, .wysiwyg-editor i {
   font-style: italic;
@@ -90,19 +130,19 @@
   display: list-item !important;
 }
 .wysiwyg-editor h4 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 700;
   margin-top: 0.8rem;
   margin-bottom: 0.4rem;
-  color: #1C1B19;
+  color: var(--color-ink);
 }
 .wysiwyg-editor blockquote {
-  border-left: 3px solid #B8860B;
+  border-left: 3px solid var(--color-brass);
   background: rgba(232, 217, 181, 0.25);
   padding: 0.4rem 0.8rem;
   margin: 0.5rem 0;
   font-style: italic;
-  color: #6B6862;
+  color: var(--color-ink-muted);
   border-radius: 0 4px 4px 0;
 }

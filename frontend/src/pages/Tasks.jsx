@@ -1,223 +1,222 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Clock, Trash2, Eye, EyeOff, MessageSquare, Play, Square, WifiOff } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import api from '../services/api';
-import { WakingNote, LoadError, CardListSkeleton, useSlowLoading } from '../components/LoadingStates';
 import TaskCommentDrawer from '../components/TaskCommentDrawer';
 import { useAuth } from '../context/AuthContext';
 import { wsService } from '../services/websocket';
-import { Clock, Plus, Trash2, Eye, EyeOff, MessageSquare, ChevronDown, Play, Square, WifiOff, RefreshCw } from 'lucide-react';
+import { usePagedList, fetchOptions } from '../hooks/usePagedList';
+import { Button, Field, Modal, LoadMore, StatusPill, useFeedback } from '../components/ui';
+import { WakingNote, LoadError, CardListSkeleton, useSlowLoading } from '../components/LoadingStates';
 
 const TASK_STATUSES = [
-  { id: 'TODO', label: 'To Do', color: 'border-t-ink-faint bg-surface' },
-  { id: 'IN_PROGRESS', label: 'In Progress', color: 'border-t-brass bg-surface' },
-  { id: 'REVIEW', label: 'In Review', color: 'border-t-indigo-400 bg-surface' },
-  { id: 'DONE', label: 'Done', color: 'border-t-forest bg-surface' },
+  { id: 'TODO', label: 'To do', accent: 'bg-ink-faint', tone: 'neutral' },
+  { id: 'IN_PROGRESS', label: 'In progress', accent: 'bg-brass', tone: 'brass' },
+  { id: 'REVIEW', label: 'In review', accent: 'bg-rust', tone: 'rust' },
+  { id: 'DONE', label: 'Done', accent: 'bg-forest', tone: 'forest' },
 ];
+const STATUS_BY_ID = Object.fromEntries(TASK_STATUSES.map((s) => [s.id, s]));
+const QUEUE_KEY = 'offline_time_queue';
+const EMPTY_TASK = { projectId: '', assignedToId: '', title: '', description: '', estimatedHours: 1, status: 'TODO', isClientVisible: true };
+
+const readQueue = () => JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+const formatTimer = (totalSec) => [Math.floor(totalSec / 3600), Math.floor((totalSec % 3600) / 60), totalSec % 60]
+  .map((n) => String(n).padStart(2, '0')).join(':');
+
+function useElapsed(startTime) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!startTime) { setElapsed(0); return undefined; }
+    const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - new Date(startTime).getTime()) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [startTime]);
+  return elapsed;
+}
+
+function TaskCard({ task, isOwner, isClient, timing, onStart, onStop, onStatus, onDelete, onComments }) {
+  return (
+    <article className={`group rounded-lg border bg-surface p-3.5 shadow-card transition-[border-color,box-shadow] duration-150 hover:shadow-lift ${timing ? 'border-brass ring-1 ring-brass/30' : 'border-border hover:border-ink/20'}`}>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="min-w-0 text-sm leading-snug font-semibold text-ink">{task.title}</h3>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => onDelete(task)}
+            aria-label={`Delete ${task.title}`}
+            className="-mt-1 -mr-1 rounded-md p-1.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-rust-soft hover:text-rust focus-visible:opacity-100 pointer-coarse:opacity-100"
+          >
+            <Trash2 className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {task.description && <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-muted">{task.description}</p>}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+        {task.assignedToName && !isClient && <span className="truncate">{task.assignedToName}</span>}
+        <span className="inline-flex items-center gap-1 tabular"><Clock className="size-3" aria-hidden="true" />{(task.actualHours ?? 0).toFixed(1)} h</span>
+        {isOwner && (task.isClientVisible
+          ? <span className="inline-flex items-center gap-1 text-forest" title="Visible in the client portal"><Eye className="size-3" aria-hidden="true" />Client</span>
+          : <span className="inline-flex items-center gap-1" title="Internal only"><EyeOff className="size-3" aria-hidden="true" />Internal</span>)}
+      </div>
+      <div className="mt-3 flex items-center gap-1.5 border-t border-border pt-2.5">
+        {isClient ? <StatusPill tone={STATUS_BY_ID[task.status]?.tone}>{STATUS_BY_ID[task.status]?.label ?? task.status}</StatusPill> : (
+          <>
+            <label className="sr-only" htmlFor={`task-status-${task.id}`}>Status of {task.title}</label>
+            <select
+              id={`task-status-${task.id}`}
+              value={task.status}
+              onChange={(e) => onStatus(task, e.target.value)}
+              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-paper px-2 text-xs text-ink hover:border-ink/25"
+            >
+              {TASK_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            </select>
+            <button
+              type="button"
+              onClick={() => (timing ? onStop() : onStart(task))}
+              aria-label={timing ? `Stop timer for ${task.title}` : `Start timer for ${task.title}`}
+              title={timing ? 'Stop timer' : 'Start timer'}
+              className={`inline-flex size-7 items-center justify-center rounded-md transition-colors ${timing ? 'bg-rust text-white hover:bg-rust/90' : 'text-ink-muted hover:bg-brass-soft hover:text-brass-dark'}`}
+            >
+              {timing ? <Square className="size-3 fill-current" aria-hidden="true" /> : <Play className="size-3.5 fill-current" aria-hidden="true" />}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => onComments(task)}
+          aria-label={`Discussion for ${task.title}`}
+          title="Discussion"
+          className={`inline-flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink ${isClient ? 'ml-auto' : ''}`}
+        >
+          <MessageSquare className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    </article>
+  );
+}
 
 export default function Tasks() {
   const { user } = useAuth();
   const role = String(user?.role || '').toUpperCase();
   const isClient = role === 'CLIENT';
   const isOwner = role === 'OWNER';
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const { toast, confirm } = useFeedback();
+  const { items: tasks, setItems: setTasks, total, hasNext, loading, loadingMore, error, reload, loadMore } =
+    usePagedList('/tasks', { size: 100 });
   const slow = useSlowLoading(loading);
   const [projects, setProjects] = useState([]);
   const [staffMembers, setStaffMembers] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [activeTaskForComments, setActiveTaskForComments] = useState(null);
-  const [openDropdownId, setOpenDropdownId] = useState(null);
-
-  // Time tracking & offline states
+  const [newTask, setNewTask] = useState(EMPTY_TASK);
   const [activeTimer, setActiveTimer] = useState(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
-  const [pendingOfflineQueue, setPendingOfflineQueue] = useState([]);
+  const [queue, setQueue] = useState(readQueue);
+  const elapsed = useElapsed(activeTimer?.startTime);
 
-  const [newTask, setNewTask] = useState({
-    projectId: '',
-    assignedToId: '',
-    title: '',
-    description: '',
-    estimatedHours: 1,
-    status: 'TODO',
-    isClientVisible: true,
-  });
-
-  useEffect(() => {
-    fetchTasks();
-    fetchProjects();
-    if (isOwner) fetchStaffMembers();
-    fetchActiveTimer();
-    setupNetwork();
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  // Include empty projects so their first task also triggers a refresh.
-  const projectIds = [...new Set([
-    ...tasks.map((task) => task.projectId),
-    ...projects.map((project) => project.id),
-  ].filter((id) => id != null))].sort((a, b) => a - b).join(',');
-
-  useEffect(() => {
-    if (!['OWNER', 'MEMBER'].includes(role) || !projectIds) return;
-    const topics = projectIds.split(',').map((id) => `/topic/project/${id}`);
-    topics.forEach((topic) => wsService.subscribe(topic, () => fetchTasks()));
-    return () => topics.forEach((topic) => wsService.unsubscribe(topic));
-  }, [projectIds, role]);
-
-  const setupNetwork = () => {
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    // Sync offline queue if present
-    const savedQueue = JSON.parse(localStorage.getItem('offline_time_queue') || '[]');
-    setPendingOfflineQueue(savedQueue);
-  };
-
-  const handleOnline = async () => {
-    setIsOffline(false);
-    await processOfflineQueue();
-  };
-
-  const handleOffline = () => {
-    setIsOffline(true);
-  };
-
-  const processOfflineQueue = async () => {
-    const queue = JSON.parse(localStorage.getItem('offline_time_queue') || '[]');
-    if (queue.length === 0) return;
-
-    for (const item of queue) {
-      try {
-        if (item.type === 'START') {
-          await api.post(`/time-entries/start?taskId=${item.taskId}`);
-        } else if (item.type === 'STOP') {
-          await api.post(`/time-entries/${item.entryId}/stop`);
-        }
-      } catch (err) {
-        console.error('Failed to sync offline item', err);
-      }
-    }
-
-    localStorage.removeItem('offline_time_queue');
-    setPendingOfflineQueue([]);
-    fetchActiveTimer();
-    fetchTasks();
-  };
-
-  // Timer ticker interval
-  useEffect(() => {
-    let interval = null;
-    if (activeTimer && activeTimer.startTime) {
-      interval = setInterval(() => {
-        const start = new Date(activeTimer.startTime).getTime();
-        const now = new Date().getTime();
-        setElapsedSeconds(Math.floor((now - start) / 1000));
-      }, 1000);
-    } else {
-      setElapsedSeconds(0);
-    }
-    return () => clearInterval(interval);
-  }, [activeTimer]);
-
-  const fetchActiveTimer = async () => {
-    if (!navigator.onLine) return;
+  const fetchActiveTimer = useCallback(async () => {
+    if (!navigator.onLine || isClient) return;
     try {
       const res = await api.get('/time-entries/active');
-      if (res.data) {
-        setActiveTimer(res.data);
-      } else {
-        setActiveTimer(null);
+      setActiveTimer(res.data || null);
+    } catch (err) {
+      console.error(err);
+    }
+  }, [isClient]);
+
+  useEffect(() => {
+    fetchOptions('/projects').then((list) => {
+      setProjects(list);
+      setNewTask((t) => ({ ...t, projectId: t.projectId || list[0]?.id || '' }));
+    }).catch((err) => console.error(err));
+    if (isOwner) {
+      api.get('/agency/team')
+        .then((res) => setStaffMembers((res.data.members || []).filter((m) => m.enabled && m.role === 'MEMBER')))
+        .catch((err) => console.error('Failed to load staff for task assignment', err));
+    }
+    fetchActiveTimer();
+  }, [isOwner, fetchActiveTimer]);
+
+  // Offline time tracking: actions queue in localStorage and replay when the browser reconnects.
+  useEffect(() => {
+    const replay = async () => {
+      setIsOffline(false);
+      const pending = readQueue();
+      if (pending.length === 0) return;
+      for (const item of pending) {
+        try {
+          if (item.type === 'START') await api.post(`/time-entries/start?taskId=${item.taskId}`);
+          else if (item.type === 'STOP') await api.post(`/time-entries/${item.entryId}/stop`);
+        } catch (err) {
+          console.error('Failed to sync offline item', err);
+        }
       }
-    } catch (err) {
-      console.error(err);
-    }
+      localStorage.removeItem(QUEUE_KEY);
+      setQueue([]);
+      fetchActiveTimer();
+      reload();
+    };
+    const goOffline = () => setIsOffline(true);
+    window.addEventListener('online', replay);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', replay);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, [fetchActiveTimer, reload]);
+
+  // Live updates: subscribe to every project on screen, including empty ones.
+  const projectIds = [...new Set([...tasks.map((t) => t.projectId), ...projects.map((p) => p.id)].filter((id) => id != null))]
+    .sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (!['OWNER', 'MEMBER'].includes(role) || !projectIds) return undefined;
+    const topics = projectIds.split(',').map((id) => `/topic/project/${id}`);
+    topics.forEach((topic) => wsService.subscribe(topic, () => reload()));
+    return () => topics.forEach((topic) => wsService.unsubscribe(topic));
+  }, [projectIds, role, reload]);
+
+  const enqueue = (item) => {
+    const next = [...readQueue(), { ...item, timestamp: new Date().toISOString() }];
+    localStorage.setItem(QUEUE_KEY, JSON.stringify(next));
+    setQueue(next);
   };
 
-  const fetchTasks = async () => {
-    try {
-      const res = await api.get('/tasks');
-      setTasks(res.data);
-      setLoadError(false);
-    } catch (err) {
-      console.error(err);
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchProjects = async () => {
-    try {
-      const res = await api.get('/projects');
-      setProjects(res.data);
-      if (res.data.length > 0) {
-        setNewTask((prev) => ({ ...prev, projectId: res.data[0].id }));
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const fetchStaffMembers = async () => {
-    try {
-      const res = await api.get('/agency/team');
-      setStaffMembers((res.data.members || []).filter((member) => member.enabled && member.role === 'MEMBER'));
-    } catch (err) {
-      console.error('Failed to load staff for task assignment', err);
-    }
-  };
-
-  const handleStartTimer = async (taskId) => {
+  const handleStartTimer = async (task) => {
     if (!navigator.onLine) {
-      // Offline PWA Queue Fallback
-      const queuedItem = { type: 'START', taskId, timestamp: new Date().toISOString() };
-      const newQueue = [...pendingOfflineQueue, queuedItem];
-      localStorage.setItem('offline_time_queue', JSON.stringify(newQueue));
-      setPendingOfflineQueue(newQueue);
-      setActiveTimer({ id: 'temp', taskId, taskTitle: 'Offline Task', startTime: new Date().toISOString() });
+      enqueue({ type: 'START', taskId: task.id });
+      setActiveTimer({ id: 'temp', taskId: task.id, taskTitle: task.title, startTime: new Date().toISOString() });
       return;
     }
-
     try {
-      const res = await api.post(`/time-entries/start?taskId=${taskId}`);
+      const res = await api.post(`/time-entries/start?taskId=${task.id}`);
       setActiveTimer(res.data);
-      fetchTasks();
     } catch (err) {
-      alert('Failed to start timer');
+      toast(err.response?.data?.message || 'Could not start the timer.', 'error');
     }
   };
 
   const handleStopTimer = async () => {
     if (!activeTimer) return;
-
     if (!navigator.onLine) {
-      // Offline PWA Queue Fallback
-      const queuedItem = { type: 'STOP', entryId: activeTimer.id, timestamp: new Date().toISOString() };
-      const newQueue = [...pendingOfflineQueue, queuedItem];
-      localStorage.setItem('offline_time_queue', JSON.stringify(newQueue));
-      setPendingOfflineQueue(newQueue);
+      enqueue({ type: 'STOP', entryId: activeTimer.id });
       setActiveTimer(null);
       return;
     }
-
     try {
       await api.post(`/time-entries/${activeTimer.id}/stop`);
       setActiveTimer(null);
-      fetchTasks();
+      toast('Time logged.');
+      reload();
     } catch (err) {
-      alert('Failed to stop timer');
+      toast(err.response?.data?.message || 'Could not stop the timer.', 'error');
     }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       await api.post('/tasks', {
         ...newTask,
@@ -225,340 +224,162 @@ export default function Tasks() {
         assignedToId: newTask.assignedToId ? Number(newTask.assignedToId) : null,
       });
       setShowModal(false);
-      setNewTask({
-        projectId: projects[0]?.id || '',
-        assignedToId: '',
-        title: '',
-        description: '',
-        estimatedHours: 1,
-        status: 'TODO',
-        isClientVisible: true,
-      });
-      fetchTasks();
+      setNewTask({ ...EMPTY_TASK, projectId: projects[0]?.id || '' });
+      toast('Task created.');
+      reload();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to create task');
+      toast(err.response?.data?.message || 'Could not create the task.', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleStatusChange = async (task, newStatus) => {
+  const handleStatusChange = async (task, status) => {
+    setTasks((list) => list.map((t) => (t.id === task.id ? { ...t, status } : t)));
     try {
-      await api.put(`/tasks/${task.id}`, { ...task, status: newStatus });
-      setOpenDropdownId(null);
-      fetchTasks();
+      await api.put(`/tasks/${task.id}`, { ...task, status });
     } catch (err) {
-      console.error(err);
+      setTasks((list) => list.map((t) => (t.id === task.id ? { ...t, status: task.status } : t)));
+      toast(err.response?.data?.message || 'Could not update the task.', 'error');
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete task?')) return;
+  const handleDelete = async (task) => {
+    const ok = await confirm({ title: 'Delete this task?', message: `"${task.title}" and its logged time entries are removed.`, confirmLabel: 'Delete task', danger: true });
+    if (!ok) return;
     try {
-      await api.delete(`/tasks/${id}`);
-      fetchTasks();
+      await api.delete(`/tasks/${task.id}`);
+      reload();
     } catch (err) {
-      console.error(err);
+      toast(err.response?.data?.message || 'Could not delete the task.', 'error');
     }
   };
 
-  const formatTimer = (totalSec) => {
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
-    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
+  const setField = (key) => (e) => setNewTask((t) => ({ ...t, [key]: e.target.value }));
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-paper">
+    <div className="flex min-h-screen min-w-0 flex-1 flex-col bg-paper">
       <Navbar
-        title={isClient ? "Project Milestones & Deliverables" : "Task Board & PWA Offline Sync"}
+        title={isClient ? 'Milestones' : 'Tasks'}
+        description={isClient ? 'Deliverables the agency is working on for you' : 'Track work, log time and hand off for review'}
         onQuickAction={isOwner ? () => setShowModal(true) : null}
+        actionLabel="New task"
       />
 
-      <main className="flex-1 p-6 space-y-6">
-        {/* Offline Banner Indicator */}
+      <main className="flex-1 space-y-4 px-4 py-6 md:px-8">
         {isOffline && (
-          <div className="bg-rust-soft border border-rust text-rust p-3 rounded text-xs flex items-center justify-between font-semibold">
-            <span className="flex items-center gap-2">
-              <WifiOff className="w-4 h-4" />
-              Offline Mode Active: Time tracking actions will be queued locally and synced automatically upon reconnection.
-            </span>
-            {pendingOfflineQueue.length > 0 && (
-              <span className="font-mono bg-rust/20 px-2 py-0.5 rounded">
-                {pendingOfflineQueue.length} queued action(s)
-              </span>
-            )}
+          <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-rust/30 bg-rust-soft px-4 py-3 text-sm text-ink">
+            <span className="flex items-center gap-2"><WifiOff className="size-4 text-rust" aria-hidden="true" />You are offline. Timer actions are saved and will sync when you reconnect.</span>
+            {queue.length > 0 && <StatusPill tone="rust">{queue.length} queued</StatusPill>}
           </div>
         )}
 
-        {/* Active Time Tracker Header Bar */}
         {activeTimer && (
-          <div className="bg-surface border border-brass p-4 rounded shadow-sm flex items-center justify-between animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <div className="w-3 h-3 rounded-full bg-rust animate-ping"></div>
-              <div>
-                <span className="font-mono text-[10px] uppercase font-bold text-brass-dark tracking-wider">
-                  TIMETRACKER RUNNING {isOffline ? '(OFFLINE QUEUED)' : '(STOMP SYNCED)'}
-                </span>
-                <h4 className="font-display font-bold text-sm text-ink">{activeTimer.taskTitle}</h4>
+          <div role="timer" aria-live="off" className="flex flex-col gap-3 rounded-lg border border-brass/40 bg-surface px-4 py-3 shadow-card sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="relative flex size-2.5 shrink-0" aria-hidden="true">
+                <span className="absolute inline-flex size-full rounded-full bg-rust opacity-60 motion-safe:animate-ping" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-rust" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs text-ink-muted">Timer running{isOffline ? ' (offline)' : ''}</p>
+                <p className="truncate text-sm font-semibold text-ink">{activeTimer.taskTitle}</p>
               </div>
             </div>
-            <div className="flex items-center gap-4">
-              <span className="font-mono text-xl font-bold text-ink">{formatTimer(elapsedSeconds)}</span>
-              <button
-                onClick={handleStopTimer}
-                className="bg-rust hover:bg-rust/90 text-white font-semibold text-xs px-4 py-2 rounded-full flex items-center gap-1.5 shadow-sm transition-all"
-              >
-                <Square className="w-3.5 h-3.5 fill-current" />
-                Stop & Log Hours
-              </button>
+            <div className="flex items-center gap-3">
+              <span className="font-mono text-xl font-semibold text-ink tabular">{formatTimer(elapsed)}</span>
+              <Button variant="danger" size="sm" onClick={handleStopTimer}><Square className="size-3 fill-current" aria-hidden="true" />Stop and log</Button>
             </div>
           </div>
         )}
 
         <WakingNote show={slow} />
-        {loadError && !loading && <LoadError message="Could not load tasks." onRetry={fetchTasks} />}
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {TASK_STATUSES.map((status) => <CardListSkeleton key={status.id} rows={3} label={`Loading ${status.label}`} />)}
-          </div>
-        ) : (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {error && !loading && <LoadError message="Could not load tasks." onRetry={reload} />}
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {TASK_STATUSES.map((status) => {
-            const statusTasks = tasks.filter((t) => t.status === status.id);
+            const column = tasks.filter((t) => t.status === status.id);
             return (
-              <div key={status.id} className={`border border-border border-t-4 rounded-b shadow-sm p-4 min-w-[240px] ${status.color}`}>
-                <div className="flex items-center justify-between mb-4 border-b border-border/40 pb-2">
-                  <h3 className="font-sans text-xs font-bold uppercase tracking-wider text-ink-muted">{status.label}</h3>
-                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-paper border border-border text-ink-muted">
-                    {statusTasks.length}
-                  </span>
+              <section key={status.id} aria-label={`${status.label} tasks`} className="flex min-w-0 flex-col rounded-lg bg-ink/[0.03] p-2">
+                <header className="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
+                  <span className={`size-2 rounded-full ${status.accent}`} aria-hidden="true" />
+                  <h2 className="text-xs font-semibold text-ink">{status.label}</h2>
+                  <span className="ml-auto text-xs text-ink-muted tabular">{loading ? '–' : column.length}</span>
+                </header>
+                <div className="relative space-y-2 overflow-y-auto md:max-h-[calc(100dvh-13rem)] md:pr-0.5">
+                  {loading ? <CardListSkeleton rows={3} label={`Loading ${status.label}`} /> : column.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-ink-faint">Nothing here</p>
+                  ) : column.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      isOwner={isOwner}
+                      isClient={isClient}
+                      timing={activeTimer?.taskId === task.id}
+                      onStart={handleStartTimer}
+                      onStop={handleStopTimer}
+                      onStatus={handleStatusChange}
+                      onDelete={handleDelete}
+                      onComments={setActiveTaskForComments}
+                    />
+                  ))}
                 </div>
-
-                <div className="space-y-3">
-                  {statusTasks.map((task) => {
-                    const isCurrentTimer = activeTimer && activeTimer.taskId === task.id;
-                    return (
-                      <div key={task.id} className={`bg-surface border p-4 rounded transition-all relative group ${isCurrentTimer ? 'border-brass shadow-sm' : 'border-border hover:border-brass/40'}`}>
-                        <div className="flex items-start justify-between gap-1">
-                          <div className="space-y-1">
-                            {isOwner && (
-                              <div className="flex items-center gap-1.5 text-[10px] font-mono">
-                                {task.isClientVisible ? (
-                                  <span className="text-forest bg-forest-soft px-1.5 py-0.5 rounded flex items-center gap-1 font-semibold">
-                                    <Eye className="w-3 h-3" /> Client
-                                  </span>
-                                ) : (
-                                  <span className="text-ink-muted bg-paper border border-border px-1.5 py-0.5 rounded flex items-center gap-1">
-                                    <EyeOff className="w-3 h-3" /> Internal
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <h4 className="font-display font-semibold text-sm text-ink leading-tight mt-1">{task.title}</h4>
-                          </div>
-                          {isOwner && (
-                            <button
-                              onClick={() => handleDelete(task.id)}
-                              className="opacity-0 group-hover:opacity-100 text-ink-faint hover:text-rust transition-opacity p-0.5"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-
-                        {task.description && (
-                          <p className="text-xs text-ink-muted line-clamp-2 leading-relaxed mt-2">{task.description}</p>
-                        )}
-
-                        {/* Hours Logged Badge */}
-                        <div className="mt-3 flex items-center justify-between text-[11px] font-mono text-ink-muted bg-paper p-1.5 rounded border border-border/60">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-brass" /> Logged: {task.actualHours ? task.actualHours.toFixed(1) : '0.0'} hrs
-                          </span>
-                          {!isClient && (
-                            isCurrentTimer ? (
-                              <button
-                                onClick={handleStopTimer}
-                                className="text-rust font-bold hover:underline flex items-center gap-1"
-                              >
-                                <Square className="w-3 h-3 fill-current" /> Stop
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => handleStartTimer(task.id)}
-                                className="text-brass-dark font-bold hover:underline flex items-center gap-1"
-                              >
-                                <Play className="w-3 h-3 fill-current" /> Start Timer
-                              </button>
-                            )
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs text-ink-muted pt-3 mt-3 border-t border-border/40 relative">
-                          <button
-                            onClick={() => setActiveTaskForComments(task)}
-                            className="flex items-center gap-1 text-brass-dark hover:underline text-[11px] font-semibold"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            Discussion
-                          </button>
-
-                          {!isClient ? (
-                            <div className="relative">
-                              <button
-                                onClick={() => setOpenDropdownId(openDropdownId === task.id ? null : task.id)}
-                                className="bg-paper border border-border text-[10px] text-ink rounded px-2.5 py-1 flex items-center gap-1 font-semibold focus:outline-none hover:bg-ink/5"
-                              >
-                                <span>{task.status}</span>
-                                <ChevronDown className="w-3 h-3 text-ink-faint" />
-                              </button>
-
-                              {openDropdownId === task.id && (
-                                <div className="absolute right-0 bottom-full mb-1.5 w-32 bg-surface border border-border rounded shadow-lg z-50 py-1">
-                                  {TASK_STATUSES.map((s) => (
-                                    <button
-                                      key={s.id}
-                                      type="button"
-                                      onClick={() => handleStatusChange(task, s.id)}
-                                      className={`w-full text-left px-3 py-1.5 text-[10px] font-medium hover:bg-paper ${
-                                        task.status === s.id ? 'text-brass-dark font-bold bg-brass-soft/20' : 'text-ink-muted'
-                                      }`}
-                                    >
-                                      {s.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="font-mono text-[9px] font-bold text-forest uppercase tracking-wider bg-forest-soft px-2 py-0.5 rounded border border-forest/20">
-                              {task.status}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              </section>
             );
           })}
         </div>
+        {!loading && hasNext && (
+          <div className="rounded-lg border border-border bg-surface">
+            <LoadMore shown={tasks.length} total={total} hasNext={hasNext} loading={loadingMore} onClick={loadMore} noun="tasks" />
+          </div>
         )}
       </main>
 
-      {/* Task Comments Slide-over Drawer */}
       {activeTaskForComments && (
-        <TaskCommentDrawer
-          task={activeTaskForComments}
-          onClose={() => setActiveTaskForComments(null)}
-        />
+        <TaskCommentDrawer task={activeTaskForComments} onClose={() => setActiveTaskForComments(null)} />
       )}
 
-      {/* Modal */}
-      {showModal && isOwner && (
-        <div className="fixed inset-0 bg-ink/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-surface border border-border p-6 rounded shadow-lg w-full max-w-md">
-            <h3 className="font-display font-bold text-lg text-ink mb-4">Create Task</h3>
-            <form onSubmit={handleCreate} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Project *</label>
-                <select
-                  required
-                  value={newTask.projectId}
-                  onChange={(e) => setNewTask({ ...newTask, projectId: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                >
-                  <option value="">Select a Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} ({p.clientName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1" htmlFor="taskAssignee">Assign to staff</label>
-                <select
-                  id="taskAssignee"
-                  value={newTask.assignedToId}
-                  onChange={(e) => setNewTask({ ...newTask, assignedToId: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                >
+      {isOwner && (
+        <Modal
+          open={showModal}
+          onClose={() => setShowModal(false)}
+          title="New task"
+          footer={(
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setShowModal(false)}>Cancel</Button>
+              <Button size="sm" type="submit" form="new-task" disabled={saving}>{saving ? 'Saving…' : 'Create task'}</Button>
+            </>
+          )}
+        >
+          <form id="new-task" onSubmit={handleCreate} className="space-y-4">
+            <Field label="Project" required>
+              <select value={newTask.projectId} onChange={setField('projectId')}>
+                <option value="">Select a project</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.clientName}</option>)}
+              </select>
+            </Field>
+            <Field label="Title" required><input type="text" value={newTask.title} onChange={setField('title')} /></Field>
+            <Field label="Description"><textarea rows={3} value={newTask.description} onChange={setField('description')} className="field-sizing-content min-h-20" /></Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Assign to" hint={staffMembers.length === 0 ? 'Invite staff from Team to assign work.' : undefined}>
+                <select value={newTask.assignedToId} onChange={setField('assignedToId')}>
                   <option value="">Unassigned</option>
-                  {staffMembers.map((member) => (
-                    <option key={member.id} value={member.id}>{member.name}</option>
-                  ))}
+                  {staffMembers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
-                {staffMembers.length === 0 && (
-                  <p className="text-[11px] text-ink-muted mt-1">Invite an active staff member from Team settings to assign this task.</p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Task Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={newTask.title}
-                  onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Description</label>
-                <textarea
-                  rows="3"
-                  value={newTask.description}
-                  onChange={(e) => setNewTask({ ...newTask, description: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Estimated Hours</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={newTask.estimatedHours}
-                  onChange={(e) => setNewTask({ ...newTask, estimatedHours: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="clientVisible"
-                  checked={newTask.isClientVisible}
-                  onChange={(e) => setNewTask({ ...newTask, isClientVisible: e.target.checked })}
-                  className="rounded bg-paper border-border text-brass focus:ring-brass"
-                />
-                <label htmlFor="clientVisible" className="text-ink font-medium">
-                  Visible to Client in Portal
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-border mt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded bg-paper text-ink-muted border border-border hover:bg-ink/5"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded bg-brass text-white font-semibold hover:bg-brass-dark"
-                >
-                  Create Task
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </Field>
+              <Field label="Estimate (hours)"><input type="number" min="0" step="0.5" value={newTask.estimatedHours} onChange={setField('estimatedHours')} /></Field>
+            </div>
+            <label className="flex items-center gap-2.5 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={newTask.isClientVisible}
+                onChange={(e) => setNewTask((t) => ({ ...t, isClientVisible: e.target.checked }))}
+                className="size-4 rounded border-border accent-brass"
+              />
+              Show this task in the client portal
+            </label>
+          </form>
+        </Modal>
       )}
     </div>
   );

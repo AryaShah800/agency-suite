@@ -10,40 +10,53 @@ export const STATUS_STYLE = {
   PAID: { label: 'Paid', bar: 'bg-forest' },
   SENT: { label: 'Sent', bar: 'bg-brass' },
   OVERDUE: { label: 'Overdue', bar: 'bg-rust' },
-  DRAFT: { label: 'Draft', bar: 'bg-ink-muted/40' },
+  DRAFT: { label: 'Draft', bar: 'bg-ink-faint/50' },
 };
 
-/** Paid revenue per calendar month for the last `months` months, oldest first. */
-export function revenueByMonth(invoices, months = 6, now = new Date()) {
-  const buckets = [];
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    buckets.push({
-      key: `${d.getFullYear()}-${d.getMonth()}`,
-      label: d.toLocaleString('en-IN', { month: 'short' }),
-      value: 0,
-    });
-  }
-  const byKey = Object.fromEntries(buckets.map((b) => [b.key, b]));
-  for (const inv of invoices) {
-    if (inv.status !== 'PAID' || !inv.createdAt) continue;
-    const d = new Date(inv.createdAt);
-    const bucket = byKey[`${d.getFullYear()}-${d.getMonth()}`];
-    if (bucket) bucket.value += Number(inv.totalAmount) || 0;
-  }
-  return buckets;
+/** "2026-07" -> "Jul" (en-IN short month). */
+export function monthLabel(yearMonth) {
+  const [y, m] = String(yearMonth).split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'short' });
 }
 
-export function pipelineCounts(clients) {
-  return STAGES.map((s) => ({ ...s, count: clients.filter((c) => c.dealStage === s.key).length }));
+/** Server pipeline map -> ordered rows for every stage, including empty ones. */
+export function pipelineRows(pipeline = {}) {
+  return STAGES.map((s) => ({ ...s, count: Number(pipeline?.[s.key]) || 0 }));
 }
 
-export function invoiceTotalsByStatus(invoices) {
-  return Object.keys(STATUS_STYLE).map((key) => ({
-    key,
-    ...STATUS_STYLE[key],
-    count: invoices.filter((i) => i.status === key).length,
-    total: invoices.filter((i) => i.status === key).reduce((s, i) => s + (Number(i.totalAmount) || 0), 0),
-  }));
+/** Server invoice totals -> rows with labels and colours, in a fixed order. */
+export function invoiceRows(invoicesByStatus = []) {
+  const byStatus = Object.fromEntries((invoicesByStatus || []).map((row) => [row.status, row]));
+  return Object.keys(STATUS_STYLE)
+    .filter((key) => byStatus[key])
+    .map((key) => ({ key, ...STATUS_STYLE[key], count: byStatus[key].count, total: Number(byStatus[key].total) || 0 }));
 }
 
+/** Amount still to be collected: sent plus overdue invoices. */
+export function outstanding(invoicesByStatus = []) {
+  return (invoicesByStatus || [])
+    .filter((row) => row.status === 'SENT' || row.status === 'OVERDUE')
+    .reduce((sum, row) => sum + (Number(row.total) || 0), 0);
+}
+
+/** Whole days from today to an ISO date (negative when past). */
+export function daysUntil(isoDate, now = new Date()) {
+  if (!isoDate) return null;
+  const [y, m, d] = String(isoDate).split('-').map(Number);
+  const due = Date.UTC(y, m - 1, d);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((due - today) / 86400000);
+}
+
+export function dueLabel(isoDate, now = new Date()) {
+  const days = daysUntil(isoDate, now);
+  if (days === null) return { text: 'No deadline', tone: 'neutral' };
+  if (days < 0) return { text: `${-days} day${days === -1 ? '' : 's'} overdue`, tone: 'rust' };
+  if (days === 0) return { text: 'Due today', tone: 'brass' };
+  if (days <= 14) return { text: `Due in ${days} day${days === 1 ? '' : 's'}`, tone: 'brass' };
+  return { text: `Due ${new Date(isoDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`, tone: 'neutral' };
+}
+
+export function percent(part, whole) {
+  return whole > 0 ? Math.min(100, Math.round((Number(part) / Number(whole)) * 100)) : 0;
+}

@@ -141,7 +141,8 @@ public class DemoWorkspaceSeeder implements CommandLineRunner {
             long base = ps.budget() / instalments / 500 * 500; // whole rupees, multiples of 500
             for (int i = 0; i < plan.length(); i++) {
                 char s = plan.charAt(i);
-                LocalDateTime created = now.minusMonths(Math.max(0, ps.monthsAgo() - i)).minusDays(5 + i);
+                // Instalments every two months from a month after kickoff, so paid revenue spreads across recent months.
+                LocalDateTime created = now.minusMonths(Math.max(0, ps.monthsAgo() - 1 - 2L * i)).minusDays(5 + i);
                 InvoiceStatus status = switch (s) {
                     case 'P' -> InvoiceStatus.PAID;
                     case 'S' -> InvoiceStatus.SENT;

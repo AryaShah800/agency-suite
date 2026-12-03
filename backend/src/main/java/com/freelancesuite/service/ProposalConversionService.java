@@ -140,9 +140,11 @@ public class ProposalConversionService {
 
         // 1. Fetch or create client
         Long agencyId = agencyIdOf(proposal);
-        Client client = clientRepository.findByAgencyIdAndCompanyNameIgnoreCase(agencyId, proposal.getClientName())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Client contact details were not captured. Re-sign the proposal with a valid email address."));
+        Client client = linkedClient(proposal, agencyId);
+        if (client == null) {
+            throw new IllegalStateException(
+                    "Client contact details were not captured. Re-sign the proposal with a valid email address.");
+        }
 
         client.setDealStage(DealStage.WON);
         clientRepository.save(client);
@@ -333,8 +335,7 @@ public class ProposalConversionService {
 
     private void ensureClientRecord(Proposal proposal, String signerName, String email) {
         Long agencyId = agencyIdOf(proposal);
-        Client existing = clientRepository
-                .findByAgencyIdAndCompanyNameIgnoreCase(agencyId, proposal.getClientName()).orElse(null);
+        Client existing = linkedClient(proposal, agencyId);
         if (existing == null) {
             Client client = Client.builder()
                     .agency(proposal.getAgency())
@@ -343,15 +344,31 @@ public class ProposalConversionService {
                     .email(email)
                     .dealStage(DealStage.PROPOSAL_SENT)
                     .build();
-            clientRepository.save(client);
+            proposal.setClient(clientRepository.save(client));
         } else {
             // The publishing agency supplied this contact address; acceptance only confirms the same typed address.
             existing.setEmail(email);
             if (existing.getContactPerson() == null || existing.getContactPerson().isBlank()) {
                 existing.setContactPerson(signerName);
             }
-            clientRepository.save(existing);
+            proposal.setClient(clientRepository.save(existing));
         }
+    }
+
+    /**
+     * The client this proposal belongs to. Proposals published after V6 carry a foreign key; older rows fall back
+     * to the agency-scoped company-name match once, and the result is stored so later steps use the key.
+     */
+    private Client linkedClient(Proposal proposal, Long agencyId) {
+        if (proposal.getClient() != null) {
+            return proposal.getClient();
+        }
+        Client match = clientRepository
+                .findByAgencyIdAndCompanyNameIgnoreCase(agencyId, proposal.getClientName()).orElse(null);
+        if (match != null) {
+            proposal.setClient(match);
+        }
+        return match;
     }
 
     private String computeSignatureHash(Proposal proposal, String signerName, String signerEmail, LocalDateTime signedAt) {

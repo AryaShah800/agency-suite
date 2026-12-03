@@ -28,9 +28,9 @@ public class EmailDeliveryService {
     @Value("${app.email.resend-from:}") private String resendFrom;
     @Value("${app.email.frontend-base-url:http://localhost:5173}") private String frontendBaseUrl;
     @Value("${app.email.resend-url:https://api.resend.com/emails}") private String resendUrl;
-    // Account emails are sent inside the transaction that creates the token (and, for reset/verify links,
-    // while the user row is locked), so that a failed send rolls the token back and a retry works. These
-    // timeouts bound how long that lock and the request thread can be held if Resend is slow or unreachable.
+    // Account emails are sent after the transaction that creates the token commits (see AfterCommit), so no
+    // row lock is held while Resend responds. These timeouts bound how long the request thread waits if Resend
+    // is slow or unreachable; on failure the caller gets 503 and can request a fresh link.
     @Value("${app.email.connect-timeout:PT5S}") private Duration connectTimeout;
     @Value("${app.email.read-timeout:PT10S}") private Duration readTimeout;
 

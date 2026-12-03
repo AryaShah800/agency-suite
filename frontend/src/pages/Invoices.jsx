@@ -1,120 +1,100 @@
 import React, { useEffect, useState } from 'react';
+import { Download, Plus, Clock, CreditCard, FileText, Trash2 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import api from '../services/api';
-import { WakingNote, LoadError, CardListSkeleton, useSlowLoading } from '../components/LoadingStates';
 import { useAuth } from '../context/AuthContext';
-import { Download, Plus, Clock, CreditCard, ShieldCheck } from 'lucide-react';
 import { trackEvent } from '../services/analytics';
+import { usePagedList, fetchOptions } from '../hooks/usePagedList';
+import { Button, Card, EmptyState, Field, LoadMore, Modal, StatusPill, inr, useFeedback } from '../components/ui';
+import { WakingNote, LoadError, CardListSkeleton, useSlowLoading } from '../components/LoadingStates';
 
-const STATUS_CLASSES = {
-  PAID: 'bg-forest-soft text-forest border border-forest/20',
-  SENT: 'bg-brass-soft text-brass-dark border border-brass/20',
-  OVERDUE: 'bg-rust-soft text-rust border border-rust/30',
-};
+const STATUS_TONE = { PAID: 'forest', SENT: 'brass', OVERDUE: 'rust', DRAFT: 'neutral' };
+const STATUS_LABEL = { PAID: 'Paid', SENT: 'Sent', OVERDUE: 'Overdue', DRAFT: 'Draft' };
+const SAC_CODES = [
+  { id: 'SAC_998314', label: '998314 · IT design & development' },
+  { id: 'SAC_998313', label: '998313 · IT consulting & support' },
+  { id: 'SAC_998315', label: '998315 · Hosting & infrastructure' },
+];
+const blankLine = () => ({ description: '', quantity: 1, unitPrice: 0, sacCode: 'SAC_998314' });
 
-function StatusBadge({ status }) {
-  return (
-    <span className={`font-mono text-[10px] px-2.5 py-1 rounded-full font-bold uppercase ${STATUS_CLASSES[status] || 'bg-paper text-ink-muted border border-border'}`}>
-      {status}
-    </span>
-  );
+function taxOf(inv) {
+  const isIgst = Number(inv.igst) > 0;
+  const value = isIgst ? Number(inv.igst) : (Number(inv.cgst) || 0) + (Number(inv.sgst) || 0);
+  return { value, label: value > 0 ? (isIgst ? 'IGST 18%' : 'CGST + SGST 18%') : 'No GST' };
+}
+
+function useRazorpay(enabled) {
+  useEffect(() => {
+    if (!enabled || document.getElementById('razorpay-sdk')) return;
+    const script = document.createElement('script');
+    script.id = 'razorpay-sdk';
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    document.body.appendChild(script);
+  }, [enabled]);
 }
 
 export default function Invoices() {
   const { user } = useAuth();
   const isClient = user?.role === 'CLIENT';
   const isOwner = user?.role === 'OWNER';
-
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const { toast } = useFeedback();
+  const { items: invoices, total, hasNext, loading, loadingMore, error, reload, loadMore } = usePagedList('/invoices', { size: 25 });
   const slow = useSlowLoading(loading);
   const [projects, setProjects] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [showUnbilledModal, setShowUnbilledModal] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [payingInvoiceId, setPayingInvoiceId] = useState(null);
-
-  const [newInvoice, setNewInvoice] = useState({
-    projectId: '',
-    dueDate: '',
-    lineItems: [{ description: 'Web Development Services', quantity: 1, unitPrice: 50000 }],
-  });
+  const [busy, setBusy] = useState(false);
+  const [newInvoice, setNewInvoice] = useState({ projectId: '', dueDate: '', lineItems: [{ ...blankLine(), description: 'Web development services', unitPrice: 50000 }] });
+  useRazorpay(isClient);
 
   useEffect(() => {
-    fetchInvoices();
-    fetchProjects();
-    loadRazorpayScript();
-  }, []);
-
-  const loadRazorpayScript = () => {
-    if (!document.getElementById('razorpay-sdk')) {
-      const script = document.createElement('script');
-      script.id = 'razorpay-sdk';
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      document.body.appendChild(script);
-    }
-  };
-
-  const fetchInvoices = async () => {
-    try {
-      const res = await api.get('/invoices');
-      setInvoices(res.data);
-      setLoadError(false);
-    } catch (err) {
-      console.error(err);
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchProjects = async () => {
-    try {
-      const res = await api.get('/projects');
-      setProjects(res.data);
-      if (res.data.length > 0) {
-        setNewInvoice((prev) => ({ ...prev, projectId: res.data[0].id }));
-        setSelectedProjectId(res.data[0].id);
+    if (!isOwner) return;
+    fetchOptions('/projects').then((list) => {
+      setProjects(list);
+      if (list[0]) {
+        setNewInvoice((prev) => ({ ...prev, projectId: prev.projectId || list[0].id }));
+        setSelectedProjectId((prev) => prev || list[0].id);
       }
-    } catch (err) {
-      console.error(err);
-    }
-  };
+    }).catch((err) => console.error(err));
+  }, [isOwner]);
 
-  const handleAddItem = () => {
-    setNewInvoice({
-      ...newInvoice,
-      lineItems: [...newInvoice.lineItems, { description: '', quantity: 1, unitPrice: 0 }],
-    });
-  };
-
-  const handleItemChange = (index, field, value) => {
-    const updated = [...newInvoice.lineItems];
-    updated[index][field] = field === 'description' ? value : Number(value);
-    setNewInvoice({ ...newInvoice, lineItems: updated });
-  };
+  const updateLine = (index, field, value) => setNewInvoice((inv) => ({
+    ...inv,
+    lineItems: inv.lineItems.map((line, i) => (i === index ? { ...line, [field]: field === 'description' || field === 'sacCode' ? value : Number(value) } : line)),
+  }));
+  const removeLine = (index) => setNewInvoice((inv) => ({ ...inv, lineItems: inv.lineItems.filter((_, i) => i !== index) }));
+  const draftSubtotal = newInvoice.lineItems.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0);
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setBusy(true);
     try {
       await api.post('/invoices', newInvoice);
       setShowModal(false);
-      fetchInvoices();
+      toast('Invoice created as a draft.');
+      reload();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to generate invoice');
+      toast(err.response?.data?.message || 'Could not create the invoice.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleGenerateFromUnbilled = async (e) => {
     e.preventDefault();
     if (!selectedProjectId) return;
+    setBusy(true);
     try {
       await api.post(`/invoices/generate-from-time/${selectedProjectId}`);
       setShowUnbilledModal(false);
-      fetchInvoices();
+      toast('Invoice drafted from unbilled time.');
+      reload();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to generate invoice from unbilled time. Make sure you have unbilled logged hours!');
+      toast(err.response?.data?.message || 'No unbilled hours were found for this project.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -122,17 +102,18 @@ export default function Invoices() {
     setPayingInvoiceId(invoice.id);
     try {
       trackEvent('Payment checkout started');
-      const orderRes = await api.post(`/payments/razorpay/create-order?invoiceId=${invoice.id}`);
-      const orderData = orderRes.data;
-
-      const options = {
-        key: orderData.keyId,
-        amount: orderData.amount,
-        currency: orderData.currency,
-        name: 'Freelance Agency Suite',
-        description: `Payment for Invoice ${invoice.invoiceNumber}`,
-        order_id: orderData.orderId,
-        handler: async function (response) {
+      const { data: order } = await api.post(`/payments/razorpay/create-order?invoiceId=${invoice.id}`);
+      if (!window.Razorpay) throw new Error('The secure checkout could not be loaded. Refresh and try again.');
+      const rzp = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amount,
+        currency: order.currency,
+        name: user?.agencyName || 'Agency Suite',
+        description: `Invoice ${invoice.invoiceNumber}`,
+        order_id: order.orderId,
+        prefill: { name: user?.name || invoice.clientName, email: user?.email || '' },
+        theme: { color: '#1F4B43' },
+        handler: async (response) => {
           try {
             await api.post('/payments/razorpay/verify', {
               razorpayOrderId: response.razorpay_order_id,
@@ -141,344 +122,232 @@ export default function Invoices() {
               invoiceId: invoice.id,
             });
             trackEvent('Payment completed');
-            alert('Payment Verified & Completed Successfully!');
-            fetchInvoices();
-          } catch (verifyErr) {
-            alert('Payment signature verification failed.');
+            toast(`Payment received for ${invoice.invoiceNumber}. Thank you.`);
+            reload();
+          } catch {
+            toast('We could not verify the payment signature. You have not been charged twice; contact the agency.', 'error');
           } finally {
             setPayingInvoiceId(null);
           }
         },
-        prefill: {
-          name: user?.name || invoice.clientName,
-          email: user?.email || '',
-        },
-        theme: {
-          color: '#1F4B43',
-        },
-      };
-
-      if (!window.Razorpay) {
-        throw new Error('The secure payment checkout could not be loaded. Please refresh and try again.');
-      }
-      const rzp = new window.Razorpay(options);
+      });
       rzp.on('payment.failed', () => setPayingInvoiceId(null));
       rzp.open();
     } catch (err) {
-      alert(err.response?.data?.message || err.message || 'Error initiating Razorpay checkout');
+      toast(err.response?.data?.message || err.message || 'Could not open checkout.', 'error');
       setPayingInvoiceId(null);
     }
   };
 
-  const handleDownloadPdf = async (id) => {
+  const handleDownloadPdf = async (inv) => {
     try {
-      const response = await api.get(`/invoices/${id}/pdf`, { responseType: 'blob' });
+      const response = await api.get(`/invoices/${inv.id}/pdf`, { responseType: 'blob' });
       const url = URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `invoice-${id}.pdf`;
+      link.download = `${inv.invoiceNumber || `invoice-${inv.id}`}.pdf`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err.response?.data?.message || 'Unable to download this invoice PDF');
+      toast(err.response?.data?.message || 'Could not download the PDF.', 'error');
     }
   };
 
-  const handleUpdateStatus = async (id, status) => {
+  const handleUpdateStatus = async (inv, status) => {
     try {
-      await api.patch(`/invoices/${id}/status?status=${status}`);
-      fetchInvoices();
+      await api.patch(`/invoices/${inv.id}/status?status=${status}`);
+      toast(`${inv.invoiceNumber} marked ${STATUS_LABEL[status].toLowerCase()}.`);
+      reload();
     } catch (err) {
-      alert(err.response?.data?.message || `Unable to mark invoice ${status.toLowerCase()}`);
+      toast(err.response?.data?.message || 'Could not update the invoice.', 'error');
     }
   };
 
-  const renderActions = (inv) => (
-    <>
-                        {isClient && ['SENT', 'OVERDUE'].includes(inv.status) ? (
-          <button
-            onClick={() => handleRazorpayPayment(inv)}
-            disabled={payingInvoiceId === inv.id}
-            className="px-3 py-1.5 bg-forest hover:bg-forest/90 text-white rounded text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all"
-          >
-            <CreditCard className="w-3.5 h-3.5" />
-            {payingInvoiceId === inv.id ? 'Processing...' : 'Pay Online'}
-          </button>
-        ) : isOwner && inv.status === 'DRAFT' ? (
-          <button
-            onClick={() => handleUpdateStatus(inv.id, 'SENT')}
-            className="px-2.5 py-1 bg-brass-soft hover:bg-brass/20 text-brass-dark border border-brass/20 rounded text-[11px] font-semibold transition-colors"
-          >
-            Mark Sent
-          </button>
-        ) : isOwner && ['SENT', 'OVERDUE'].includes(inv.status) ? (
-          <button
-            onClick={() => handleUpdateStatus(inv.id, 'PAID')}
-            className="px-2.5 py-1 bg-forest-soft hover:bg-forest/20 text-forest border border-forest/20 rounded text-[11px] font-semibold transition-colors"
-          >
-            Mark Paid
-          </button>
-        ) : null}
-
-        <button
-          onClick={() => handleDownloadPdf(inv.id)}
-          className="px-2.5 py-1 bg-brass-soft hover:bg-brass/25 text-brass-dark border border-brass/20 rounded text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-        >
-          <Download className="w-3 h-3" />
-          PDF
-        </button>
-    </>
+  const actions = (inv) => (
+    <div className="flex items-center justify-end gap-1.5">
+      {isClient && ['SENT', 'OVERDUE'].includes(inv.status) && (
+        <Button variant="client" size="sm" onClick={() => handleRazorpayPayment(inv)} disabled={payingInvoiceId === inv.id}>
+          <CreditCard className="size-3.5" aria-hidden="true" />{payingInvoiceId === inv.id ? 'Opening…' : 'Pay'}
+        </Button>
+      )}
+      {isOwner && inv.status === 'DRAFT' && <Button variant="secondary" size="sm" onClick={() => handleUpdateStatus(inv, 'SENT')}>Mark sent</Button>}
+      {isOwner && ['SENT', 'OVERDUE'].includes(inv.status) && <Button variant="secondary" size="sm" onClick={() => handleUpdateStatus(inv, 'PAID')}>Mark paid</Button>}
+      <Button variant="ghost" size="sm" onClick={() => handleDownloadPdf(inv)} aria-label={`Download ${inv.invoiceNumber} as PDF`}>
+        <Download className="size-3.5" aria-hidden="true" />PDF
+      </Button>
+    </div>
   );
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-paper">
-      <Navbar title={isClient ? "My Tax Invoices & Online Payments" : "Tax Invoice Ledger & Tax Engine"} />
+    <div className="flex min-h-screen min-w-0 flex-1 flex-col bg-paper">
+      <Navbar
+        title="Invoices"
+        description={isClient ? 'Review and pay your tax invoices' : 'GST is split automatically: CGST + SGST within your state, IGST across states'}
+        actions={isOwner && (
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setShowUnbilledModal(true)}><Clock className="size-3.5" aria-hidden="true" /><span className="hidden sm:inline">From logged time</span></Button>
+            <Button size="sm" onClick={() => setShowModal(true)}><Plus className="size-4" aria-hidden="true" />New invoice</Button>
+          </>
+        )}
+      />
 
-      <main className="flex-1 p-6 space-y-6">
-        {/* Action Controls Header Bar */}
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-ink-muted">
-            {isClient
-              ? 'Review pending tax invoices and make secure payments online.'
-              : 'Multi-State Tax Engine: Automatic Intra-state (CGST+SGST) vs Inter-state (IGST) calculation.'}
-          </p>
-
-          {!isClient && (
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setShowUnbilledModal(true)}
-                className="bg-forest hover:bg-forest/90 text-white font-semibold text-xs px-4 py-2 rounded-full shadow-sm flex items-center gap-1.5 transition-all"
-              >
-                <Clock className="w-4 h-4" />
-                Generate from Unbilled Time
-              </button>
-              <button
-                onClick={() => setShowModal(true)}
-                className="bg-brass hover:bg-brass-dark text-white font-semibold text-xs px-4 py-2 rounded-full shadow-sm flex items-center gap-1.5 transition-all"
-              >
-                <Plus className="w-4 h-4" />
-                New Invoice
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Invoices Table */}
+      <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-6 md:px-8">
         <WakingNote show={slow} />
-        {loadError && !loading && <LoadError message="Could not load invoices." onRetry={fetchInvoices} />}
-        {loading ? (
-          <div className="bg-surface border border-border shadow-sm rounded p-6"><CardListSkeleton rows={4} label="Loading invoices" /></div>
-        ) : (
-        <div className="bg-surface border border-border shadow-sm rounded p-6">
-          <ul className="md:hidden space-y-3" aria-label="Invoices">
-            {invoices.map((inv) => {
-              const isIgst = inv.igst && inv.igst > 0;
-              const taxValue = isIgst ? inv.igst : (inv.cgst || 0) + (inv.sgst || 0);
-              return (
-                <li key={inv.id} className="border border-border rounded p-4 bg-paper/40 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="font-mono font-bold text-brass-dark text-sm">{inv.invoiceNumber}</div>
-                      <div className="font-bold text-ink text-sm truncate">{inv.clientName}</div>
-                      <div className="text-ink-muted text-xs truncate">{inv.projectTitle}</div>
-                    </div>
-                    <StatusBadge status={inv.status} />
-                  </div>
-                  <dl className="grid grid-cols-3 gap-2 text-xs">
-                    <div><dt className="text-ink-muted">Subtotal</dt><dd className="font-mono tabular-nums text-ink">₹{inv.subtotal?.toLocaleString('en-IN')}</dd></div>
-                    <div><dt className="text-ink-muted">{isIgst ? 'IGST' : 'CGST+SGST'}</dt><dd className="font-mono tabular-nums text-ink">₹{taxValue?.toLocaleString('en-IN')}</dd></div>
-                    <div><dt className="text-ink-muted">Total</dt><dd className="font-mono tabular-nums font-bold text-ink">₹{inv.totalAmount?.toLocaleString('en-IN')}</dd></div>
-                  </dl>
-                  <div className="flex flex-wrap items-center gap-2">{renderActions(inv)}</div>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border text-xs font-semibold text-ink-muted">
-                  <th className="pb-3 px-2 font-sans">Invoice Number</th>
-                  <th className="pb-3 font-sans">Client / Project</th>
-                  <th className="pb-3 text-right font-sans">Subtotal</th>
-                  <th className="pb-3 text-right font-sans">Tax Type & Amt</th>
-                  <th className="pb-3 text-right font-sans">Total Amount</th>
-                  <th className="pb-3 text-center font-sans">Status</th>
-                  <th className="pb-3 text-right pr-2 font-sans">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60 text-xs">
-                {invoices.map((inv) => {
-                  const isIgst = inv.igst && inv.igst > 0;
-                  const taxValue = isIgst ? inv.igst : (inv.cgst || 0) + (inv.sgst || 0);
-                  const taxLabel = taxValue > 0 ? (isIgst ? 'IGST (18%)' : 'CGST+SGST (18%)') : 'No GST';
+        {error && !loading && <LoadError message="Could not load invoices." onRetry={reload} />}
 
+        <Card className="overflow-hidden">
+          {loading ? <div className="p-5"><CardListSkeleton rows={4} label="Loading invoices" /></div> : invoices.length === 0 ? (
+            <EmptyState icon={FileText} title="No invoices yet" action={isOwner && <Button size="sm" onClick={() => setShowModal(true)}>Create an invoice</Button>}>
+              {isClient ? 'Invoices from the agency appear here once they are sent.' : 'Create one by hand or draft it from logged hours.'}
+            </EmptyState>
+          ) : (
+            <>
+              <ul className="divide-y divide-border md:hidden" aria-label="Invoices">
+                {invoices.map((inv) => {
+                  const tax = taxOf(inv);
                   return (
-                    <tr key={inv.id} className="hover:bg-paper/30">
-                      <td className="py-4 px-2 font-mono font-bold text-brass-dark">{inv.invoiceNumber}</td>
-                      <td className="py-4">
-                        <div className="font-bold text-ink">{inv.clientName}</div>
-                        <div className="text-ink-muted text-[11px] font-sans mt-0.5">{inv.projectTitle}</div>
-                      </td>
-                      <td className="py-4 font-mono text-right text-ink-muted tabular-nums">₹{inv.subtotal?.toLocaleString()}</td>
-                      <td className="py-4 font-mono text-right text-ink-muted tabular-nums">
-                        <div>₹{taxValue?.toLocaleString()}</div>
-                        <div className="text-[9px] text-brass-dark font-sans">{taxLabel}</div>
-                      </td>
-                      <td className="py-4 font-mono text-right font-bold text-ink tabular-nums">₹{inv.totalAmount?.toLocaleString()}</td>
-                      <td className="py-4 text-center"><StatusBadge status={inv.status} /></td>
-                      <td className="py-4 text-right pr-2 space-x-2">{renderActions(inv)}</td>
-                    </tr>
+                    <li key={inv.id} className="space-y-3 px-4 py-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-mono text-xs text-ink-muted">{inv.invoiceNumber}</p>
+                          <p className="truncate text-sm font-semibold text-ink">{inv.clientName}</p>
+                          <p className="truncate text-xs text-ink-muted">{inv.projectTitle}</p>
+                        </div>
+                        <StatusPill tone={STATUS_TONE[inv.status]}>{STATUS_LABEL[inv.status] ?? inv.status}</StatusPill>
+                      </div>
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <p className="font-display text-lg font-semibold text-ink tabular">{inr(inv.totalAmount)}</p>
+                          <p className="text-xs text-ink-muted">incl. {inr(tax.value)} {tax.label}</p>
+                        </div>
+                        {actions(inv)}
+                      </div>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        )}
+              </ul>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-border bg-paper/60 text-xs text-ink-muted">
+                    <tr>
+                      <th scope="col" className="px-5 py-3 font-medium">Invoice</th>
+                      <th scope="col" className="py-3 font-medium">Client</th>
+                      <th scope="col" className="py-3 text-right font-medium">Subtotal</th>
+                      <th scope="col" className="py-3 text-right font-medium">GST</th>
+                      <th scope="col" className="py-3 text-right font-medium">Total</th>
+                      <th scope="col" className="py-3 pl-6 font-medium">Status</th>
+                      <th scope="col" className="px-5 py-3"><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {invoices.map((inv) => {
+                      const tax = taxOf(inv);
+                      return (
+                        <tr key={inv.id} className="transition-colors hover:bg-paper/50">
+                          <td className="px-5 py-3.5">
+                            <p className="font-mono text-xs font-medium text-ink">{inv.invoiceNumber}</p>
+                            {inv.dueDate && <p className="text-xs text-ink-muted">Due {new Date(inv.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>}
+                          </td>
+                          <td className="max-w-64 py-3.5">
+                            <p className="truncate font-medium text-ink">{inv.clientName}</p>
+                            <p className="truncate text-xs text-ink-muted">{inv.projectTitle}</p>
+                          </td>
+                          <td className="py-3.5 text-right text-ink-muted tabular">{inr(inv.subtotal)}</td>
+                          <td className="py-3.5 text-right tabular">
+                            <p className="text-ink-muted">{inr(tax.value)}</p>
+                            <p className="text-[11px] text-ink-faint">{tax.label}</p>
+                          </td>
+                          <td className="py-3.5 text-right font-semibold text-ink tabular">{inr(inv.totalAmount)}</td>
+                          <td className="py-3.5 pl-6"><StatusPill tone={STATUS_TONE[inv.status]}>{STATUS_LABEL[inv.status] ?? inv.status}</StatusPill></td>
+                          <td className="px-5 py-3.5">{actions(inv)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <LoadMore shown={invoices.length} total={total} hasNext={hasNext} loading={loadingMore} onClick={loadMore} noun="invoices" />
+            </>
+          )}
+        </Card>
       </main>
 
-      {/* Unbilled Hours Modal */}
-      {showUnbilledModal && (
-        <div className="fixed inset-0 bg-ink/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-surface border border-border p-6 rounded shadow-lg w-full max-w-md">
-            <h3 className="font-display font-bold text-lg text-ink mb-1">Generate Invoice from Unbilled Time</h3>
-            <p className="text-xs text-ink-muted mb-4">Select a project to aggregate all logged time entries and auto-compute itemized hours × hourly rate.</p>
-            
-            <form onSubmit={handleGenerateFromUnbilled} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Project *</label>
-                <select
-                  required
-                  value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                >
-                  <option value="">Select a Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} ({p.clientName})
-                    </option>
-                  ))}
+      <Modal
+        open={showUnbilledModal}
+        onClose={() => setShowUnbilledModal(false)}
+        title="Invoice logged time"
+        description="Adds every unbilled time entry on the project as a line item at each person's hourly rate."
+        footer={(
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setShowUnbilledModal(false)}>Cancel</Button>
+            <Button size="sm" type="submit" form="unbilled-invoice" disabled={busy}>{busy ? 'Drafting…' : 'Draft invoice'}</Button>
+          </>
+        )}
+      >
+        <form id="unbilled-invoice" onSubmit={handleGenerateFromUnbilled}>
+          <Field label="Project" required>
+            <select value={selectedProjectId} onChange={(e) => setSelectedProjectId(e.target.value)}>
+              <option value="">Select a project</option>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.clientName}</option>)}
+            </select>
+          </Field>
+        </form>
+      </Modal>
+
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        size="lg"
+        title="New tax invoice"
+        description="GST is added on save from the client's and your agency's state."
+        footer={(
+          <>
+            <span className="mr-auto self-center text-sm text-ink-muted">Subtotal <strong className="text-ink tabular">{inr(draftSubtotal)}</strong> + GST</span>
+            <Button variant="secondary" size="sm" onClick={() => setShowModal(false)}>Cancel</Button>
+            <Button size="sm" type="submit" form="new-invoice" disabled={busy}>{busy ? 'Saving…' : 'Save draft'}</Button>
+          </>
+        )}
+      >
+        <form id="new-invoice" onSubmit={handleCreate} className="space-y-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr]">
+            <Field label="Project" required>
+              <select value={newInvoice.projectId} onChange={(e) => setNewInvoice({ ...newInvoice, projectId: e.target.value })}>
+                <option value="">Select a project</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.title} · {p.clientName}</option>)}
+              </select>
+            </Field>
+            <Field label="Due date"><input type="date" value={newInvoice.dueDate} onChange={(e) => setNewInvoice({ ...newInvoice, dueDate: e.target.value })} /></Field>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 text-xs font-semibold text-ink-muted">Line items</legend>
+            {newInvoice.lineItems.map((item, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 rounded-md border border-border p-2.5">
+                <input aria-label={`Line ${idx + 1} description`} type="text" placeholder="Description" required value={item.description}
+                  onChange={(e) => updateLine(idx, 'description', e.target.value)}
+                  className="col-span-12 rounded-md border border-border px-2.5 py-1.5 text-sm sm:col-span-6" />
+                <input aria-label={`Line ${idx + 1} quantity`} type="number" min="1" required value={item.quantity}
+                  onChange={(e) => updateLine(idx, 'quantity', e.target.value)}
+                  className="col-span-3 rounded-md border border-border px-2.5 py-1.5 text-sm tabular sm:col-span-2" />
+                <input aria-label={`Line ${idx + 1} unit price in rupees`} type="number" min="0" required value={item.unitPrice}
+                  onChange={(e) => updateLine(idx, 'unitPrice', e.target.value)}
+                  className="col-span-7 rounded-md border border-border px-2.5 py-1.5 text-sm tabular sm:col-span-3" />
+                <button type="button" onClick={() => removeLine(idx)} disabled={newInvoice.lineItems.length === 1} aria-label={`Remove line ${idx + 1}`}
+                  className="col-span-2 inline-flex items-center justify-center rounded-md text-ink-muted hover:bg-rust-soft hover:text-rust disabled:opacity-30 sm:col-span-1">
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
+                <select aria-label={`Line ${idx + 1} SAC code`} value={item.sacCode} onChange={(e) => updateLine(idx, 'sacCode', e.target.value)}
+                  className="col-span-12 rounded-md border border-border bg-paper px-2.5 py-1.5 text-xs text-ink-muted">
+                  {SAC_CODES.map((c) => <option key={c.id} value={c.id}>SAC {c.label}</option>)}
                 </select>
               </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-border mt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowUnbilledModal(false)}
-                  className="px-4 py-2 rounded bg-paper text-ink-muted border border-border hover:bg-ink/5"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded bg-forest text-white font-semibold hover:bg-forest/90"
-                >
-                  Generate Invoice
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Manual Invoice Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-ink/40 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-surface border border-border p-6 rounded shadow-lg w-full max-w-lg">
-            <h3 className="font-display font-bold text-lg text-ink mb-4">Generate GST Tax Invoice</h3>
-            <form onSubmit={handleCreate} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-ink-muted font-semibold mb-1">Project *</label>
-                <select
-                  required
-                  value={newInvoice.projectId}
-                  onChange={(e) => setNewInvoice({ ...newInvoice, projectId: e.target.value })}
-                  className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                >
-                  <option value="">Select Project</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title} ({p.clientName})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between border-b border-border/40 pb-1">
-                  <label className="text-ink-muted font-semibold">Line Items *</label>
-                  <button
-                    type="button"
-                    onClick={handleAddItem}
-                    className="text-brass-dark hover:underline text-[11px] font-bold flex items-center gap-1"
-                  >
-                    + Add Item
-                  </button>
-                </div>
-
-                {newInvoice.lineItems.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Description"
-                      required
-                      value={item.description}
-                      onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                      className="col-span-6 bg-paper border border-border text-ink rounded p-2 focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Qty"
-                      required
-                      value={item.quantity}
-                      onChange={(e) => handleItemChange(idx, 'quantity', e.target.value)}
-                      className="col-span-2 bg-paper border border-border text-ink rounded p-2 focus:outline-none"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Unit Price"
-                      required
-                      value={item.unitPrice}
-                      onChange={(e) => handleItemChange(idx, 'unitPrice', e.target.value)}
-                      className="col-span-4 bg-paper border border-border text-ink rounded p-2 focus:outline-none"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-ink-muted font-semibold mb-1">Due Date</label>
-                  <input
-                    type="date"
-                    value={newInvoice.dueDate}
-                    onChange={(e) => setNewInvoice({ ...newInvoice, dueDate: e.target.value })}
-                    className="w-full bg-paper border border-border text-ink rounded p-2.5 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-border mt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded bg-paper text-ink-muted border border-border hover:bg-ink/5"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded bg-brass text-white font-semibold hover:bg-brass-dark"
-                >
-                  Generate Invoice
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            ))}
+            <Button variant="ghost" size="sm" onClick={() => setNewInvoice((inv) => ({ ...inv, lineItems: [...inv.lineItems, blankLine()] }))}>
+              <Plus className="size-3.5" aria-hidden="true" />Add line
+            </Button>
+          </fieldset>
+        </form>
+      </Modal>
     </div>
   );
 }

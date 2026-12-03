@@ -1,5 +1,7 @@
 package com.freelancesuite.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.ClientDto;
 import com.freelancesuite.entity.enums.DealStage;
 import com.freelancesuite.security.UserPrincipal;
@@ -29,10 +31,12 @@ public class ClientController {
     }
 
     @GetMapping
-    public ResponseEntity<List<ClientDto>> getAllClients(
+    public ResponseEntity<PageResponse<ClientDto>> getAllClients(
             @AuthenticationPrincipal UserPrincipal userPrincipal,
-            @RequestParam(required = false) DealStage stage) {
-        return ResponseEntity.ok(clientService.getAllClients(userPrincipal.getAgencyId(), stage));
+            @RequestParam(required = false) DealStage stage,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(clientService.getAllClients(userPrincipal.getAgencyId(), stage, page, size));
     }
 
     @GetMapping("/{id}")

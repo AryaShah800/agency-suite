@@ -11,7 +11,7 @@ test('one click opens the seeded workspace with charts', async ({ page }) => {
 
 test('CRM lists every client from the seed', async ({ page }) => {
   await openDemo(page);
-  await page.getByRole('link', { name: 'Client CRM' }).click();
+  await page.getByRole('link', { name: 'Clients' }).click();
   for (const name of ['Northwind Logistics', 'Kestrel Fintech', 'Orbit Mobility', 'Paperkite Studios']) {
     await expect(page.getByText(name).first()).toBeVisible();
   }
@@ -19,13 +19,13 @@ test('CRM lists every client from the seed', async ({ page }) => {
 
 test('invoices show paid, sent, overdue and draft, and the owner can act on open ones', async ({ page }) => {
   await openDemo(page);
-  await page.getByRole('link', { name: 'GST Invoices' }).click();
+  await page.getByRole('link', { name: 'Invoices', exact: true }).click();
   const table = page.locator('table');
-  for (const status of ['PAID', 'SENT', 'OVERDUE']) {
+  for (const status of ['Paid', 'Sent', 'Overdue']) {
     await expect(table.getByText(status, { exact: true }).first()).toBeVisible();
   }
   // Read-only on purpose: the demo workspace is shared, so specs must not change its data.
-  await expect(table.getByRole('button', { name: 'Mark Paid' }).first()).toBeVisible();
+  await expect(table.getByRole('button', { name: 'Mark paid' }).first()).toBeVisible();
 });
 
 test('public proposal link opens without signing in', async ({ page }) => {

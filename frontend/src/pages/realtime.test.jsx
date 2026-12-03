@@ -13,6 +13,8 @@ vi.mock('../services/websocket', () => ({
 import api from '../services/api';
 import { wsService } from '../services/websocket';
 import Tasks from './Tasks';
+
+const page = (items) => ({ items, page: 0, size: items.length, totalElements: items.length, hasNext: false });
 import TaskCommentDrawer from '../components/TaskCommentDrawer';
 
 beforeEach(() => {
@@ -24,7 +26,7 @@ beforeEach(() => {
 it('subscribes to loaded task and project IDs, refreshes, and cleans up when IDs change or unmount', async () => {
   let tasks = [{ id: 1, projectId: 3, title: 'Task one', status: 'TODO' }];
   api.get.mockImplementation((url) => Promise.resolve({ data:
-    url === '/tasks' ? tasks : url === '/projects' ? [{ id: 1 }, { id: 2 }] : null,
+    url === '/tasks' ? page(tasks) : url === '/projects' ? page([{ id: 1 }, { id: 2 }]) : null,
   }));
   const { unmount } = render(<Tasks />);
   await screen.findByText('Task one');
@@ -70,11 +72,11 @@ it.each(['OWNER', 'MEMBER'])('shows only the open task comments for %s and unsub
 it('does not subscribe clients to either internal feed', async () => {
   session.user.role = 'CLIENT';
   api.get.mockImplementation((url) => Promise.resolve({ data:
-    url === '/projects' ? [{ id: 1 }] : url === '/time-entries/active' ? null : [],
+    url === '/projects' || url === '/tasks' ? page(url === '/projects' ? [{ id: 1 }] : []) : url === '/time-entries/active' ? null : [],
   }));
   render(<Tasks />);
   render(<TaskCommentDrawer task={{ id: 7, projectId: 1, title: 'Task' }} />);
   await screen.findByText(/No comments yet/);
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/projects'));
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/projects', expect.objectContaining({ params: expect.objectContaining({ size: 100 }) })));
   expect(wsService.subscribe).not.toHaveBeenCalled();
 });

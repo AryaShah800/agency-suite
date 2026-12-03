@@ -12,6 +12,10 @@ spring:
     enabled: false
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        # Paged list queries cannot fetch-join collections; this batches the follow-up loads instead of N+1.
+        default_batch_fetch_size: 50
 
 management:
   endpoints:

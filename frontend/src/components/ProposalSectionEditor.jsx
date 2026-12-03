@@ -14,9 +14,7 @@ export default function ProposalSectionEditor({ block, index, onChange, onRegene
       // Only set if HTML is meaningfully different (initial load or external reset)
       if (editorRef.current.innerHTML !== initialHtml && document.activeElement !== editorRef.current) {
         editorRef.current.innerHTML = initialHtml;
-        if (!initialContent) {
-          setInitialContent(initialHtml);
-        }
+        setInitialContent((current) => current || initialHtml);
       }
       updateCounts();
     }

@@ -48,7 +48,7 @@ class DemoWorkspaceSeedTest {
 
     @Test
     void pipelineHasEveryDealStage() throws Exception {
-        JsonNode clients = fetch("/api/v1/clients");
+        JsonNode clients = fetch("/api/v1/clients?size=100").get("items");
         assertEquals(8, clients.size());
         Set<String> stages = new HashSet<>();
         clients.forEach(c -> stages.add(c.get("dealStage").asText()));
@@ -57,7 +57,7 @@ class DemoWorkspaceSeedTest {
 
     @Test
     void invoicesCoverEveryStatusAndBothGstModes() throws Exception {
-        JsonNode invoices = fetch("/api/v1/invoices");
+        JsonNode invoices = fetch("/api/v1/invoices?size=100").get("items");
         Set<String> statuses = new HashSet<>();
         boolean intra = false, inter = false;
         for (JsonNode inv : invoices) {
@@ -90,7 +90,7 @@ class DemoWorkspaceSeedTest {
 
     @Test
     void projectsHaveBelievableMargins() throws Exception {
-        JsonNode projects = fetch("/api/v1/projects");
+        JsonNode projects = fetch("/api/v1/projects?size=100").get("items");
         assertEquals(12, projects.size());
         for (JsonNode p : projects) {
             JsonNode profit = fetch("/api/v1/projects/" + p.get("id").asLong() + "/expenses/profitability");
@@ -106,7 +106,7 @@ class DemoWorkspaceSeedTest {
         assertEquals(6, feed.get("size").asInt());
         assertTrue(feed.get("totalElements").asLong() >= 6);
         assertEquals(PageResponseLimits.MAX, fetch("/api/v1/audit-events?size=5000").get("size").asInt());
-        JsonNode tasks = fetch("/api/v1/tasks");
+        JsonNode tasks = fetch("/api/v1/tasks?size=100").get("items");
         Set<String> columns = new HashSet<>();
         tasks.forEach(t -> columns.add(t.get("status").asText()));
         assertEquals(Set.of("TODO", "IN_PROGRESS", "REVIEW", "DONE"), columns);

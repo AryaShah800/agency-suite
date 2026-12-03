@@ -1,5 +1,7 @@
 package com.freelancesuite.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.TaskDto;
 import com.freelancesuite.security.UserPrincipal;
 import com.freelancesuite.service.TaskService;
@@ -25,8 +27,10 @@ public class TaskController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TaskDto>> getAllAgencyTasks(@AuthenticationPrincipal UserPrincipal userPrincipal) {
-        return ResponseEntity.ok(taskService.getTasksForUser(userPrincipal));
+    public ResponseEntity<PageResponse<TaskDto>> getAllAgencyTasks(@AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(taskService.getTasksForUser(userPrincipal, page, size));
     }
 
     @GetMapping("/project/{projectId}")

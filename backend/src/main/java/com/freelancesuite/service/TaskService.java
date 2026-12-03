@@ -1,5 +1,9 @@
 package com.freelancesuite.service;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.util.AfterCommit;
 import com.freelancesuite.dto.TaskDto;
 import com.freelancesuite.entity.AppUser;
@@ -69,21 +73,14 @@ public class TaskService {
     }
 
     @Transactional(readOnly = true)
-    public List<TaskDto> getTasksForUser(UserPrincipal userPrincipal) {
-        List<Task> tasks;
-        boolean isClient = userPrincipal.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_CLIENT"));
-
-        if (isClient) {
-            tasks = taskRepository.findClientVisibleTasksByAgencyIdAndClientEmailIgnoreCase(
-                    userPrincipal.getAgencyId(), userPrincipal.getEmail());
-        } else if (userPrincipal.getRole() == com.freelancesuite.entity.enums.Role.MEMBER) {
-            tasks = taskRepository.findByAssignedToId(userPrincipal.getId());
-        } else {
-            tasks = taskRepository.findByAgencyId(userPrincipal.getAgencyId());
-        }
-
-        return tasks.stream().map(this::mapToDto).collect(Collectors.toList());
+    public PageResponse<TaskDto> getTasksForUser(UserPrincipal userPrincipal, int page, Integer size) {
+        PageRequest request = PageRequest.of(Math.max(0, page), PageResponse.clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
+        Page<Task> tasks = switch (userPrincipal.getRole()) {
+            case CLIENT -> taskRepository.findClientVisiblePage(userPrincipal.getAgencyId(), userPrincipal.getEmail(), request);
+            case MEMBER -> taskRepository.findPageByAssignedToId(userPrincipal.getId(), request);
+            default -> taskRepository.findPageByAgencyId(userPrincipal.getAgencyId(), request);
+        };
+        return PageResponse.of(tasks, this::mapToDto);
     }
 
     @Transactional

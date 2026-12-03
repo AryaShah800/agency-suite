@@ -3,7 +3,6 @@ package com.freelancesuite.service;
 import com.freelancesuite.dto.ExpenseDto;
 import com.freelancesuite.entity.Expense;
 import com.freelancesuite.entity.Project;
-import com.freelancesuite.entity.TimeEntry;
 import com.freelancesuite.repository.ExpenseRepository;
 import com.freelancesuite.repository.ProjectRepository;
 import com.freelancesuite.repository.TimeEntryRepository;
@@ -68,14 +67,11 @@ public class ExpenseService {
                 .map(Expense::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Fix: Calculate Labor Costs from logged time
+        // Labour uses the same grouped (project, rate) minutes as the project list's logged value,
+        // so the two figures always agree to the paisa.
         BigDecimal laborCosts = BigDecimal.ZERO;
-        List<TimeEntry> timeEntries = timeEntryRepository.findByTaskProjectId(project.getId());
-        for (TimeEntry te : timeEntries) {
-            if (te.getEndTime() != null) {
-                BigDecimal rate = te.getUser() != null ? te.getUser().getHourlyRate() : null;
-                laborCosts = laborCosts.add(LaborCost.of(te.getDurationMinutes(), rate));
-            }
+        for (Object[] row : timeEntryRepository.sumLoggedMinutesByProjectAndRate(agencyId, List.of(projectId))) {
+            laborCosts = laborCosts.add(LaborCost.of(((Number) row[2]).intValue(), (BigDecimal) row[1]));
         }
 
         BigDecimal totalExpenses = hardExpenses.add(laborCosts.setScale(2, java.math.RoundingMode.HALF_UP));

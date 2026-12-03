@@ -1,5 +1,9 @@
 package com.freelancesuite.service;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.ProjectDto;
 import com.freelancesuite.dto.UserDto;
 import com.freelancesuite.entity.Client;
@@ -45,24 +49,31 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectDto> getProjectsForUser(UserPrincipal userPrincipal) {
-        List<Project> projects;
-        boolean isClient = userPrincipal.getRole() == Role.CLIENT;
+    public PageResponse<ProjectDto> getProjectsForUser(UserPrincipal userPrincipal, int page, Integer size) {
+        PageRequest request = PageRequest.of(Math.max(0, page), PageResponse.clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
+        Long agencyId = userPrincipal.getAgencyId();
+        Page<Project> projects = switch (userPrincipal.getRole()) {
+            case CLIENT -> projectRepository.findPageByAgencyIdAndClientEmail(agencyId, userPrincipal.getEmail(), request);
+            case MEMBER -> projectRepository.findAssignedPageByAgencyAndUser(agencyId, userPrincipal.getId(), request);
+            default -> projectRepository.findPageByAgencyId(agencyId, request);
+        };
 
-        if (isClient) {
-            // Client Portal: Use optimized DB query to prevent N+1 and OOM
-            projects = projectRepository.findByAgencyIdAndClientEmailIgnoreCase(
-                    userPrincipal.getAgencyId(), userPrincipal.getEmail());
-        } else if (userPrincipal.getRole() == Role.MEMBER) {
-            projects = projectRepository.findAssignedProjectsByAgencyAndUser(
-                    userPrincipal.getAgencyId(), userPrincipal.getId());
-        } else {
-            projects = projectRepository.findByAgencyId(userPrincipal.getAgencyId());
+        // Logged value (and, for owners, recorded expenses) for this page only, one grouped query each.
+        Map<Long, BigDecimal> loggedValues = getLoggedValues(projects.getContent(), agencyId);
+        Map<Long, BigDecimal> expenses = new java.util.HashMap<>();
+        if (userPrincipal.getRole() == Role.OWNER && !projects.isEmpty()) {
+            for (Object[] row : expenseRepository.sumByProjectIds(projects.map(Project::getId).toList())) {
+                expenses.put((Long) row[0], ((BigDecimal) row[1]).setScale(2, java.math.RoundingMode.HALF_UP));
+            }
         }
-
-        Map<Long, BigDecimal> loggedValues = getLoggedValues(projects, userPrincipal.getAgencyId());
-        return projects.stream().map(project -> mapToDto(project, userPrincipal.getRole(),
-                loggedValues.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2)))).collect(Collectors.toList());
+        return PageResponse.of(projects, project -> {
+            ProjectDto dto = mapToDto(project, userPrincipal.getRole(),
+                    loggedValues.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2)));
+            if (userPrincipal.getRole() == Role.OWNER) {
+                dto.setExpenseTotal(expenses.getOrDefault(project.getId(), BigDecimal.ZERO.setScale(2)));
+            }
+            return dto;
+        });
     }
 
     @Transactional(readOnly = true)

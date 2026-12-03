@@ -1,5 +1,7 @@
 package com.freelancesuite.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.ProjectDto;
 import com.freelancesuite.security.UserPrincipal;
 import com.freelancesuite.service.ProjectService;
@@ -25,8 +27,10 @@ public class ProjectController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('OWNER', 'MEMBER', 'CLIENT')")
-    public ResponseEntity<List<ProjectDto>> getAllProjects(@AuthenticationPrincipal UserPrincipal userPrincipal) {
-        return ResponseEntity.ok(projectService.getProjectsForUser(userPrincipal));
+    public ResponseEntity<PageResponse<ProjectDto>> getAllProjects(@AuthenticationPrincipal UserPrincipal userPrincipal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(projectService.getProjectsForUser(userPrincipal, page, size));
     }
 
     @GetMapping("/{id}")

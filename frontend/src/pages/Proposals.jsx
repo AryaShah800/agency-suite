@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, ExternalLink, FileText, LoaderCircle, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import api from '../services/api';
+import { usePagedList } from '../hooks/usePagedList';
+import { Card, LoadMore, StatusPill, useFeedback } from '../components/ui';
 
 const money = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -29,58 +31,39 @@ function shareUrl(token) {
   return new URL(`/portal/share/${encodeURIComponent(token)}`, window.location.origin).toString();
 }
 
-function statusStyle(status) {
-  if (status === 'Accepted' || status === 'Converted') return 'bg-forest/10 text-forest border-forest/20';
-  if (status === 'Revoked' || status === 'Expired') return 'bg-rust/10 text-rust border-rust/20';
-  return 'bg-brass/10 text-brass-dark border-brass/20';
+function statusTone(status) {
+  if (status === 'Accepted' || status === 'Converted') return 'forest';
+  if (status === 'Revoked' || status === 'Expired') return 'rust';
+  return 'brass';
 }
 
 export default function Proposals() {
-  const [proposals, setProposals] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const { toast, confirm } = useFeedback();
+  const { items: proposals, total, hasNext, loading, loadingMore, error: loadFailed, reload: loadProposals, loadMore } =
+    usePagedList('/proposals', { size: 20 });
+  const error = loadFailed ? 'Could not load proposals. Try again.' : '';
   const [busyId, setBusyId] = useState(null);
-  const [notice, setNotice] = useState('');
-
-  const loadProposals = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await api.get('/proposals');
-      setProposals(Array.isArray(response.data) ? response.data : []);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Could not load proposals. Try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadProposals();
-  }, [loadProposals]);
 
   const handleCopy = async (token) => {
     try {
       await navigator.clipboard.writeText(shareUrl(token));
-      setNotice('Proposal link copied.');
-      window.setTimeout(() => setNotice(''), 2500);
+      toast('Proposal link copied.');
     } catch {
-      setNotice('Copy is unavailable in this browser. Open the proposal link to copy it from the address bar.');
+      toast('Copy is unavailable in this browser. Open the proposal and copy the address instead.', 'error');
     }
   };
 
   const handleRevoke = async (proposal) => {
     if (proposal.signed || proposal.revoked) return;
-    if (!window.confirm(`Revoke the proposal for ${proposal.clientName}? Its public link will stop working.`)) return;
+    const ok = await confirm({ title: `Revoke the proposal for ${proposal.clientName}?`, message: 'Its public link stops working immediately. A signed proposal cannot be revoked.', confirmLabel: 'Revoke', danger: true });
+    if (!ok) return;
     setBusyId(proposal.id);
-    setError('');
     try {
       await api.patch(`/proposals/${proposal.id}/revoke`);
       await loadProposals();
-      setNotice('Proposal revoked.');
-      window.setTimeout(() => setNotice(''), 2500);
+      toast('Proposal revoked.');
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not revoke the proposal.');
+      toast(err.response?.data?.message || 'Could not revoke the proposal.', 'error');
     } finally {
       setBusyId(null);
     }
@@ -91,34 +74,32 @@ export default function Proposals() {
 
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-paper">
-      <Navbar title="Proposals & Agreements" />
-      <main className="flex-1 p-6 max-w-6xl w-full mx-auto">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <h1 className="font-display text-2xl font-bold text-ink">Proposal pipeline</h1>
-            <p className="mt-1 text-sm text-ink-muted">Review sent proposals, share links, and revoke proposals before acceptance.</p>
-          </div>
-          <Link to="/ai-generator" className="inline-flex items-center gap-2 rounded bg-brass px-4 py-2 text-sm font-semibold text-white hover:bg-brass-dark">
-            <FileText className="w-4 h-4" /> Write a proposal
+      <Navbar
+        title="Proposals"
+        description="Follow up on sent proposals, share links and revoke them before acceptance"
+        actions={(
+          <Link to="/ai-generator" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brass px-3 text-xs font-semibold text-white shadow-card transition-colors hover:bg-brass-dark">
+            <FileText className="size-3.5" aria-hidden="true" /> Write a proposal
           </Link>
-        </div>
+        )}
+      />
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-8">
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-          <div className="rounded border border-border bg-surface p-4">
-            <div className="text-xs uppercase tracking-wider text-ink-muted">Published</div>
-            <div className="mt-1 font-display text-2xl font-bold text-ink">{proposals.length}</div>
+          <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="text-xs font-medium text-ink-muted">Published</div>
+            <div className="mt-1 font-display text-2xl font-semibold tabular text-ink">{total}</div>
           </div>
-          <div className="rounded border border-border bg-surface p-4">
-            <div className="text-xs uppercase tracking-wider text-ink-muted">Awaiting response</div>
-            <div className="mt-1 font-display text-2xl font-bold text-brass-dark">{waitingCount}</div>
+          <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="text-xs font-medium text-ink-muted">Awaiting response</div>
+            <div className="mt-1 font-display text-2xl font-semibold tabular text-brass-dark">{waitingCount}</div>
           </div>
-          <div className="rounded border border-border bg-surface p-4">
-            <div className="text-xs uppercase tracking-wider text-ink-muted">Accepted</div>
-            <div className="mt-1 font-display text-2xl font-bold text-forest">{signedCount}</div>
+          <div className="rounded-lg border border-border bg-surface p-4 shadow-card">
+            <div className="text-xs font-medium text-ink-muted">Accepted</div>
+            <div className="mt-1 font-display text-2xl font-semibold tabular text-forest">{signedCount}</div>
           </div>
         </div>
 
-        {notice && <div role="status" className="mb-4 rounded border border-forest/20 bg-forest/5 px-4 py-3 text-sm text-forest">{notice}</div>}
         {error && (
           <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded border border-rust/20 bg-rust/5 px-4 py-3 text-sm text-rust">
             <span>{error}</span>
@@ -140,12 +121,12 @@ export default function Proposals() {
             {proposals.map((proposal) => {
               const status = proposalStatus(proposal);
               return (
-                <article key={proposal.id} className="rounded border border-border bg-surface p-4 sm:p-5 shadow-sm">
+                <article key={proposal.id} className="rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="font-display text-lg font-semibold text-ink">{proposal.clientName || 'Unnamed client'}</h2>
-                        <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusStyle(status)}`}>{status}</span>
+                        <StatusPill tone={statusTone(status)}>{status}</StatusPill>
                       </div>
                       <p className="mt-1 text-sm text-ink-muted line-clamp-2">{proposal.projectScope || 'No project scope provided'}</p>
                       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-muted">
@@ -179,6 +160,7 @@ export default function Proposals() {
                 </article>
               );
             })}
+            {hasNext && <Card><LoadMore shown={proposals.length} total={total} hasNext={hasNext} loading={loadingMore} onClick={loadMore} noun="proposals" /></Card>}
           </div>
         )}
       </main>

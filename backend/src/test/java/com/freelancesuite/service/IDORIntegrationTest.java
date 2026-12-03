@@ -126,7 +126,7 @@ public class IDORIntegrationTest {
                 .title("Other Task").status(TaskStatus.TODO).build());
         UserPrincipal staff = getPrincipal(assignedStaff);
 
-        assertEquals(List.of(assignedTask.getId()), taskService.getTasksForUser(staff).stream().map(TaskDto::getId).toList());
+        assertEquals(List.of(assignedTask.getId()), taskService.getTasksForUser(staff, 0, null).items().stream().map(TaskDto::getId).toList());
         assertEquals(List.of(assignedTask.getId()), taskService.getTasksByProject(projectA.getId(), staff)
                 .stream().map(TaskDto::getId).toList());
         assertNull(projectService.getProjectById(projectA.getId(), staff).getBudget());

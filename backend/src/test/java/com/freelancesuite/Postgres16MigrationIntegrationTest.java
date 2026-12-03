@@ -32,8 +32,8 @@ class Postgres16MigrationIntegrationTest {
                 () -> "This CI migration test must run against PostgreSQL 16; connected to " + serverVersion);
         flyway.validate();
         assertTrue(flyway.info().current() != null
-                        && "5".equals(flyway.info().current().getVersion().getVersion()),
-                "Flyway V5 must be applied to the clean PostgreSQL 16 database.");
+                        && "6".equals(flyway.info().current().getVersion().getVersion()),
+                "Flyway V6 must be applied to the clean PostgreSQL 16 database.");
         assertTableExists("agencies");
         assertTableExists("app_users");
         assertTableExists("proposals");
@@ -41,6 +41,8 @@ class Postgres16MigrationIntegrationTest {
         assertTableAbsent("contracts");
         assertTableAbsent("signature_events");
         assertColumnExists("proposals", "client_email");
+        assertColumnExists("proposals", "client_id");
+        assertColumnExists("invoice_line_items", "sac_code");
         String rateType = jdbcTemplate.queryForObject(
                 "SELECT data_type || '(' || numeric_precision || ',' || numeric_scale || ')' "
                         + "FROM information_schema.columns WHERE table_schema = current_schema() "

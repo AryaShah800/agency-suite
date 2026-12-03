@@ -28,6 +28,12 @@ public class Proposal {
     @JoinColumn(name = "agency_id")
     private Agency agency;
 
+    /** The client record this proposal belongs to; linked on publish or on acceptance. */
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "client_id")
+    private Client client;
+
     @Column(nullable = false)
     private String clientName;
 
@@ -90,6 +96,7 @@ public class Proposal {
 
         public ProposalBuilder shareToken(String v) { proposal.shareToken = v; return this; }
         public ProposalBuilder agency(Agency v) { proposal.agency = v; return this; }
+        public ProposalBuilder client(Client v) { proposal.client = v; return this; }
         public ProposalBuilder clientName(String v) { proposal.clientName = v; return this; }
         public ProposalBuilder clientEmail(String v) { proposal.clientEmail = v; return this; }
         public ProposalBuilder projectScope(String v) { proposal.projectScope = v; return this; }
@@ -114,6 +121,8 @@ public class Proposal {
     public void setShareToken(String shareToken) { this.shareToken = shareToken; }
     public Agency getAgency() { return agency; }
     public void setAgency(Agency agency) { this.agency = agency; }
+    public Client getClient() { return client; }
+    public void setClient(Client client) { this.client = client; }
     public String getClientName() { return clientName; }
     public void setClientName(String clientName) { this.clientName = clientName; }
     public String getClientEmail() { return clientEmail; }

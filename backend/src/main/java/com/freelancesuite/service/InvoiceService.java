@@ -1,5 +1,9 @@
 package com.freelancesuite.service;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
+import com.freelancesuite.dto.PageResponse;
 import com.freelancesuite.dto.InvoiceDto;
 import com.freelancesuite.dto.InvoiceLineItemDto;
 import com.freelancesuite.entity.*;
@@ -48,22 +52,14 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public List<InvoiceDto> getInvoicesForUser(UserPrincipal userPrincipal) {
-        List<Invoice> invoices;
-        boolean isClient = userPrincipal.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_CLIENT"));
-
-        if (isClient) {
-            invoices = invoiceRepository.findByAgencyIdAndClientEmailIgnoreCase(
-                    userPrincipal.getAgencyId(), userPrincipal.getEmail());
-        } else {
-            invoices = invoiceRepository.findByAgencyId(userPrincipal.getAgencyId());
-        }
-
-        return invoices.stream()
-                .filter(invoice -> !isClient || invoice.getStatus() != InvoiceStatus.DRAFT)
-                .map(this::mapToDto)
-                .collect(Collectors.toList());
+    public PageResponse<InvoiceDto> getInvoicesForUser(UserPrincipal userPrincipal, int page, Integer size) {
+        PageRequest request = PageRequest.of(Math.max(0, page), PageResponse.clampSize(size),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Page<Invoice> invoices = userPrincipal.getRole() == com.freelancesuite.entity.enums.Role.CLIENT
+                ? invoiceRepository.findPageForClient(userPrincipal.getAgencyId(), userPrincipal.getEmail(),
+                        InvoiceStatus.DRAFT, request)
+                : invoiceRepository.findPageByAgencyId(userPrincipal.getAgencyId(), request);
+        return PageResponse.of(invoices, this::mapToDto);
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +85,7 @@ public class InvoiceService {
                         .quantity(itemDto.getQuantity())
                         .unitPrice(itemDto.getUnitPrice())
                         .amount(itemAmount)
+                        .sacCode(itemDto.getSacCode())
                         .build();
                 lineItems.add(item);
             }
@@ -257,6 +254,7 @@ public class InvoiceService {
                         .quantity(item.getQuantity())
                         .unitPrice(item.getUnitPrice())
                         .amount(item.getAmount())
+                        .sacCode(item.getSacCode())
                         .build())
                 .collect(Collectors.toList());
 

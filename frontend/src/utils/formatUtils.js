@@ -76,7 +76,7 @@ export function formatMarkdownToHtml(input = '') {
     }
 
     // Bullet list (• or - or *)
-    const bulletMatch = trimmed.match(/^([•\-\*])\s+(.+)$/);
+    const bulletMatch = trimmed.match(/^([•\-*])\s+(.+)$/);
     if (bulletMatch) {
       if (inNumberedList) flushList();
       inBulletList = true;
@@ -85,7 +85,7 @@ export function formatMarkdownToHtml(input = '') {
     }
 
     // Numbered list (1. or 2.)
-    const numberMatch = trimmed.match(/^(\d+[\.\)])\s+(.+)$/);
+    const numberMatch = trimmed.match(/^(\d+[.)])\s+(.+)$/);
     if (numberMatch) {
       if (inBulletList) flushList();
       inNumberedList = true;

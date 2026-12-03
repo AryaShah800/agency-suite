@@ -1,5 +1,7 @@
 package com.freelancesuite.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import com.freelancesuite.entity.Task;
 import com.freelancesuite.entity.enums.TaskStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,6 +22,18 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByAgencyId(@Param("agencyId") Long agencyId);
 
     long countByProjectId(Long projectId);
+
+    @Query(value = "SELECT t FROM Task t WHERE t.project.client.agency.id = :agencyId",
+            countQuery = "SELECT COUNT(t) FROM Task t WHERE t.project.client.agency.id = :agencyId")
+    Page<Task> findPageByAgencyId(@Param("agencyId") Long agencyId, Pageable pageable);
+
+    Page<Task> findPageByAssignedToId(Long userId, Pageable pageable);
+
+    @Query(value = "SELECT t FROM Task t WHERE t.project.client.agency.id = :agencyId "
+            + "AND LOWER(t.project.client.email) = LOWER(:email) AND t.isClientVisible = true",
+            countQuery = "SELECT COUNT(t) FROM Task t WHERE t.project.client.agency.id = :agencyId "
+            + "AND LOWER(t.project.client.email) = LOWER(:email) AND t.isClientVisible = true")
+    Page<Task> findClientVisiblePage(@Param("agencyId") Long agencyId, @Param("email") String email, Pageable pageable);
     boolean existsByProjectIdAndAssignedToId(Long projectId, Long userId);
 
     @Query("SELECT t FROM Task t WHERE t.project.client.agency.id = :agencyId AND LOWER(t.project.client.email) = LOWER(:email) AND t.isClientVisible = true")

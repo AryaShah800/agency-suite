@@ -8,7 +8,8 @@
     "test": "node --test && vitest run",
     "build": "node ./node_modules/vite/bin/vite.js build",
     "preview": "node ./node_modules/vite/bin/vite.js preview",
-    "test:ui": "vitest run"
+    "test:ui": "vitest run",
+    "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
     "@stomp/stompjs": "^7.0.0",
@@ -23,15 +24,18 @@
     "tailwind-merge": "^2.5.4"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "@vitejs/plugin-react": "^5.2.0",
-    "autoprefixer": "^10.4.20",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
     "jsdom": "^29.1.1",
-    "postcss": "^8.4.47",
     "tailwindcss": "^4.3.3",
     "vite": "^7.3.7",
     "vitest": "^5.1.1"
